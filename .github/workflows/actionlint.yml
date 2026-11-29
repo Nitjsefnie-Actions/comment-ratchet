@@ -77,6 +77,39 @@ jobs:
         with:
           python-version: "3.15"
 
+      - name: Check the README install pin is the newest release or the one before
+        # Dependabot bumps the workflows' `uses:` pins and never markdown. A
+        # release tags main's tip after the commit carrying the README merged,
+        # so the previous release still counts as current.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin_line='uses: Nitjsefnie-Actions/comment-ratchet@'
+          if [ "$(grep -c "$pin_line" README.md)" -ne 1 ]; then
+            echo "Expected exactly one '$pin_line' line in README.md."
+            exit 1
+          fi
+          pin=$(grep "$pin_line" README.md | sed 's/.*@//')
+          sha=${pin%% *}
+          comment=${pin#* }
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq '[.[] | select((.draft or .prerelease) | not)][:2][].tag_name')
+          if [ -z "$tags" ]; then
+            echo 'No published release to compare the README pin with.'
+            exit 1
+          fi
+          for tag in $tags; do
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$sha" ]; then
+              if [ "$comment" != "# $tag" ]; then
+                echo "README.md pins $tag but its comment reads '$comment'."
+                exit 1
+              fi
+              echo "README.md pins $tag."
+              exit 0
+            fi
+          done
+          echo "README.md pins $sha, which is none of the newest two releases: ${tags//$'\n'/, }"
+          exit 1
+
       - name: Install actionlint
         # Downloaded and checksum-verified rather than piped from the
         # install script: `curl | bash` would make this job trust whatever
