@@ -105,13 +105,13 @@ def test_comment_share_commits_its_records_only_on_a_main_push(event, ref_type, 
     github = {**context(event, ref_type=ref_type, ref_name=ref_name), 'github.event.pull_request.base.sha': base,
               'secrets.MASTER_PUSH_DEPLOY_KEY': 'deploy-key'}
     assert evaluate(job['environment'], github) == environment
-    _, guard, action = job['steps']
+    guard, action, push = job['steps'][1], job['steps'][4], job['steps'][5]
     assert bool(evaluate(guard['if'], github)) is (environment == 'main-push')
     for secret in ('deploy-key', ''):
         assert evaluate(guard['env']['COMMENT_RATCHET_PUSH_KEY_SET'], {**github, 'secrets.MASTER_PUSH_DEPLOY_KEY': secret}) is bool(secret)
-    assert action['uses'] == './'
-    assert {name: evaluate(value, github) for name, value in action['with'].items()} == {
-        'mode': mode, 'base-ref': base or 'a1', 'require-tight': require_tight, 'push-key': key}
+    assert 'uses' not in action and 'uses' not in push
+    env = {**action['env'], **push['env']}
+    assert [evaluate(env[f'COMMENT_RATCHET_{name}'], github) for name in ('MODE', 'BASE_REF', 'REQUIRE_TIGHT', 'PUSH_KEY')] == [mode, base or 'a1', require_tight, key]
 
 
 @pytest.mark.parametrize('key_set,want', [('true', 0), ('false', 1), ('', 1)])
