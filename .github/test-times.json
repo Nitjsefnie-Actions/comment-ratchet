@@ -4,20 +4,24 @@
     "macos-latest-py3.15": {
       "tests/test_action.py": [
         27.34,
-        20.25
+        20.25,
+        48.83
       ],
       "tests/test_ci.py": [
         9.58,
-        5.59
+        5.59,
+        17.71
       ],
       "tests/test_ci_comment_baseline.py": [
         44.3,
         30.84,
-        56.42
+        56.42,
+        79.08
       ],
       "tests/test_ci_comment_share.py": [
         66.68,
-        86.13
+        86.13,
+        111.46
       ],
       "tests/test_install_block.py": [
         2.69,
@@ -28,7 +32,8 @@
       "tests/test_merge_repair.py": [
         11.92,
         16.22,
-        22.85
+        22.85,
+        29.63
       ],
       "tests/test_push_records.py": [
         24.19,
