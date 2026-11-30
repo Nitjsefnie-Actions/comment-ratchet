@@ -40,9 +40,6 @@
         31.91,
         42.95
       ],
-      "tests/test_release_dispatch.py": [
-        0.33
-      ],
       "tests/test_require_tight.py": [
         22.95,
         16.74,
@@ -77,9 +74,6 @@
       "tests/test_push_records.py": [
         20.22,
         29.49
-      ],
-      "tests/test_release_dispatch.py": [
-        0.04
       ],
       "tests/test_require_tight.py": [
         10.98,
