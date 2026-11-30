@@ -142,8 +142,8 @@ def test_a_main_push_run_cancels_no_job_of_an_earlier_main_push_run():
     older, newer = groups('pull_request', 'a1', '1', ref_name='1/merge'), groups('pull_request', 'b2', '2', ref_name='1/merge')
     assert older[0] == newer[0]
     assert tests['concurrency']['cancel-in-progress'] == 'true'
-    # A standalone run keeps its per-ref group, so a newer one on a branch cancels the older.
-    for config in callees:
+    # A standalone run but audit's keeps its per-ref group, so a newer one on a branch cancels the older.
+    for config in (config for config in callees if config['name'] != 'audit'):
         name = config['name']
         assert group(config, 'push', 'a1', '1', workflow=name, ref_name='feature') == \
             group(config, 'push', 'b2', '2', workflow=name, ref_name='feature') == f'{name}-refs/heads/feature'
