@@ -1,5 +1,5 @@
 version: 2
-# A pip bump stays ci(deps): CONTRIBUTING.md has no `build` type.
+# Root pip and npm bumps are build(deps); the rest stay ci(deps).
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -39,7 +39,7 @@ updates:
       timezone: Etc/UTC
     open-pull-requests-limit: 5
     commit-message:
-      prefix: ci
+      prefix: build
       include: scope
   - package-ecosystem: pip
     directory: /
@@ -50,7 +50,7 @@ updates:
       timezone: Etc/UTC
     open-pull-requests-limit: 5
     commit-message:
-      prefix: ci
+      prefix: build
       include: scope
   - package-ecosystem: pip
     directory: /.github/workflows
