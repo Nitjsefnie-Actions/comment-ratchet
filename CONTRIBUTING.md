@@ -159,6 +159,7 @@ The summary is imperative, lower case, has no trailing full stop and fits in
 | `fix` | A caller-visible defect |
 | `docs` | Documentation |
 | `test` | Regression cases or test machinery |
+| `build` | Dependency manifests Dependabot bumps: root pip and npm |
 | `ci` | Workflows, Dependabot or automation |
 | `refactor` | Structure without behavior changes |
 | `perf` | A measured optimization |
@@ -177,7 +178,8 @@ The summary is imperative, lower case, has no trailing full stop and fits in
 
 A workflow's name is a scope only with type `ci`: `ci(tests)` changes the
 workflow, while `test(harness)` changes test machinery. Use `ci(deps)` for
-dependency updates. Breaking changes use both `!` and a `BREAKING CHANGE:`
+dependency updates of actions and the workflow tooling pins, and `build(deps)` for
+root pip and npm manifests. Breaking changes use both `!` and a `BREAKING CHANGE:`
 footer explaining the caller impact. Releases follow semantic versioning:
 breaking changes bump major, features minor, and other fixes patch.
 
