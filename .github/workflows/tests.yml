@@ -29,8 +29,8 @@ jobs:
       # In a job the ruleset already requires: a green head must carry main's
       # gate-defining commits, and a workflow-name scope takes the ci type.
       - if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
-        uses: Nitjsefnie-Actions/freshness@5edc2a45ff894cf49c5cc8d293bbae0af33507d4 # v1.0.0
-      - uses: Nitjsefnie-Actions/commit-scopes@645ca8f43b00199cebeed7a5d305b4224e902a60 # v1.0.0
+        uses: Nitjsefnie-Actions/freshness@44b9c75f04adeae14f83cfc1b6692f3b21ca346f # v1.1.1
+      - uses: Nitjsefnie-Actions/commit-scopes@8de5cf8631e2cbb0069ebf840918c07ff5f05f74 # v1.1.0
       # ShellCheck ships with the image; a missing binary fails in seconds.
       - name: Check every shell file
         # Recurse so a nested test helper cannot silently escape lint.
@@ -46,7 +46,7 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
-        uses: Nitjsefnie-Actions/test-ratchet/plan@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
+        uses: Nitjsefnie-Actions/test-ratchet/plan@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with:
           tests: tests/**/test_*.py
           times: .github/test-times.json
@@ -81,7 +81,7 @@ jobs:
         run: |
           .github/scripts/retry.sh python3 -m pip install --require-hashes --only-binary=:all: -r requirements-test.txt
           .github/scripts/retry.sh npm ci --ignore-scripts --no-audit --no-fund
-      - uses: Nitjsefnie-Actions/test-ratchet/run@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
+      - uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with:
           runner: pytest
           tests: tests/**/test_*.py
@@ -105,7 +105,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
+      - uses: Nitjsefnie-Actions/test-ratchet/report@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
