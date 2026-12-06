@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from tests.test_ci_comment_baseline import cli, commit, git, policy, repo, write_records
+from tests.test_ci_comment_baseline import cli, commit, git, policy, repo, write_records  # pylint: disable=unused-import
 
 
 @pytest.mark.parametrize('comments,code,want', [(45, 175, 1), (40, 170, 0), (41, 164, 0)])

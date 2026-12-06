@@ -203,7 +203,7 @@ def test_no_git_call_receives_the_key(consumer, refused, want, verbs):
     fake.write_text(FAKE_GIT.format(python=sys.executable, git=shutil.which('git')))
     fake.chmod(0o755)
     log = repo.parent / 'git.log'
-    measured, pushed = run_action(repo, sha, FAKE_GIT_LOG=str(log))
+    _, pushed = run_action(repo, sha, FAKE_GIT_LOG=str(log))
     assert pushed is not None and pushed.returncode == want, pushed and pushed.stderr
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert verbs <= {call['args'][2] for call in calls if call['args'][:1] == ['-C']}
@@ -308,7 +308,7 @@ def test_a_pull_request_never_pushes(consumer):
 
 
 def test_a_malformed_records_file_fails(consumer):
-    repo, origin, _ = consumer
+    repo, _, _ = consumer
     (repo / RECORDS).write_text('not json\n')
     sha = commit(repo, 'break the records')
     measured, pushed = run_action(repo, sha)
@@ -319,7 +319,7 @@ def test_a_malformed_records_file_fails(consumer):
 
 def test_an_ambient_ssh_command_cannot_replace_the_pinned_one(consumer):
     repo, origin, sha = consumer
-    measured, pushed = run_action(repo, sha, GIT_SSH_COMMAND='false')
+    _, pushed = run_action(repo, sha, GIT_SSH_COMMAND='false')
     assert pushed is not None and pushed.returncode == 0, pushed and pushed.stderr
     assert len(ssh_calls(repo)) == 1
     assert tip(origin) != sha

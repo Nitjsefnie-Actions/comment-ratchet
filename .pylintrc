@@ -1,0 +1,22 @@
+# Defect-oriented pylint policy: convention, refactor and information
+# messages are off, so a red build is a finding about behaviour and never
+# about taste. Formatting stays with pycodestyle, judged by its exit code.
+#
+# A tree-wide run with the three messages below disabled reports nothing
+# (pylint 4.1.4, 2026-12-06); each was forced by a real finding. The E and W
+# categories are never named in a later `enable=`, which would re-enable
+# everything listed before it.
+
+[MESSAGES CONTROL]
+# redefined-outer-name: the suites import pytest fixtures by name and take
+#   them as arguments, which is how pytest injects them.
+# subprocess-run-check: the suites inspect returncode themselves, and
+#   check=True would raise before the assertion that explains the failure.
+# unused-argument: a parametrize name that only labels the case, as in
+#   `@pytest.mark.parametrize('case,...', ids=[c[0] ...])`.
+disable=C,
+    R,
+    I,
+    redefined-outer-name,
+    subprocess-run-check,
+    unused-argument

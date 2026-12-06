@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_ci_comment_baseline import commit, git, repo, write_records
+from tests.test_ci_comment_baseline import commit, git, repo, write_records  # pylint: disable=unused-import
 
 ROOT = Path(__file__).resolve().parents[1]
 # Clear run.py's prefixed and legacy input spellings so only metadata supplies them.
@@ -177,7 +177,7 @@ def test_environment_fallback_and_precedence(repo, name, good, bad, message, cas
     write_records(repo, {'x.py': [3, 6]})
     commit(repo, 'exact seed')
     legacy, prefixed = {'legacy': (good, None), 'legacy-invalid': (bad, None), 'prefixed': (bad, good), 'prefixed-invalid': (good, bad),
-        'prefixed-empty': (good, ''),}[case]
+        'prefixed-empty': (good, '')}[case]
     overrides = {name: legacy, 'COMMENT_RATCHET_' + name: prefixed}
     if name == 'DEFAULT_BRANCH':
         overrides.update(GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/main')

@@ -55,6 +55,19 @@ tests/run.sh
 shellcheck tests/run.sh
 ```
 
+CI also lints and type-checks the Python. Install `requirements-lint.txt` the
+same way, then run from the repository root:
+
+```bash
+python3 -m ruff check --select E9,F63,F7,F82 .
+git ls-files "*.py" | xargs python3 -m pycodestyle
+git ls-files "*.py" | xargs pylint --rcfile=.pylintrc
+```
+
+The `types` workflow runs [type-ratchet](https://github.com/Nitjsefnie-Actions/type-ratchet):
+pyright's error count, measured with `pyrightconfig.json`, may not exceed
+`pyright-baseline.json`, and a push to `main` lowers that record.
+
 The suite ports claudit's measurement fixtures and ratchet boundaries, then
 exercises the CLI against real disposable Git repositories. It covers exact
 seed fallback, the require-tight records map over changed paths, base-file
