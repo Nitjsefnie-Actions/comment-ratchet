@@ -13,6 +13,8 @@
 !.github/workflows/
 .github/workflows/*
 !.github/workflows/claim.yml
+!.github/workflows/lint.yml
+!.github/workflows/types.yml
 !.github/workflows/pr-gate.yml
 !.github/workflows/release-dispatch.yml
 !.github/workflows/readme-pin.yml
@@ -25,6 +27,11 @@
 !run.py
 !requirements.txt
 !requirements-test.txt
+!requirements-lint.txt
+!pyrightconfig.json
+!pyright-baseline.json
+!.pylintrc
+!setup.cfg
 !package.json
 !package-lock.json
 !pytest.ini

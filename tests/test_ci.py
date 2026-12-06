@@ -75,7 +75,7 @@ def test_aggregate_environment_fallback_and_precedence(monkeypatch, case, want):
     good = json.dumps({name: {'result': 'success'} for name in LEGS})
     bad = 'not json'
     legacy, prefixed = {'legacy': (good, None), 'legacy-invalid': (bad, None), 'prefixed': (bad, good), 'prefixed-invalid': (good, bad),
-        'prefixed-empty': (good, ''), 'unset': (None, None),}[case]
+        'prefixed-empty': (good, ''), 'unset': (None, None)}[case]
     monkeypatch.delenv('NEEDS_JSON', raising=False)
     monkeypatch.delenv('COMMENT_RATCHET_NEEDS_JSON', raising=False)
     env = dict(os.environ)

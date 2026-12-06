@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from tests.test_ci_comment_baseline import cli, commit, git, init_repo, repo, write_records
+from tests.test_ci_comment_baseline import cli, commit, git, init_repo, repo, write_records  # pylint: disable=unused-import
 
 
 def skewed_repo(tmp_path, shrink, add):
@@ -345,7 +345,7 @@ def test_stale_pr_judged_against_the_merge_base(tmp_path):
     (origin / 'f.py').write_text('#' + 'c' * 39 + '\n' + 'x' * 60 + '\n')
     (origin / 'b.py').write_text('x = 1\n')
     write_records(origin, {'f.py': [40, 100]})
-    base = commit(origin, 'base')
+    commit(origin, 'base')
     git(origin, 'branch', '-M', 'main')
     git(origin, 'checkout', '-q', '-b', 'pr')
     (origin / 'b.py').write_text('x = 1\ny = 2\n')
@@ -379,7 +379,7 @@ def test_main_movements_past_the_branch_point_are_not_the_prs(tmp_path):
     (origin / 'b.py').write_text('x = 1\n')
     # The branch point holds h.py's entry, so the pull request carries it.
     write_records(origin, {'h.py': [40, 100]})
-    base = commit(origin, 'base')
+    commit(origin, 'base')
     git(origin, 'branch', '-M', 'main')
     git(origin, 'checkout', '-q', '-b', 'pr')
     (origin / 'b.py').write_text('x = 1\ny = 2\n')
