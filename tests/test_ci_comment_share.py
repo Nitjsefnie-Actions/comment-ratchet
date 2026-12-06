@@ -186,13 +186,11 @@ REFUSED_SHELL = ['echo "$(( $(echo 1 # \'\n) + 1 ))"\n',
     "cat <<$'\\xC3\\xA9'\n# data\nÃ©\n# more\né\n# yes\n",
     "cat <<E'OF'\n# data\nEOF\n",
     'echo "$(case x in\nx) echo x ;;\nesac\n)"\n', 'echo "$(time case x in\nx) echo x ;;\nesac\n)"\n',
-    'echo "`case x in\nx) echo x ;;\nesac\n`"\n', '[[ ab =~ (a)#b ]] && echo y\n',
-    '[[ ab == @(a)#b ]] && echo y\n',
+    'echo "`case x in\nx) echo x ;;\nesac\n`"\n', '[[ ab =~ (a)#b ]] && echo y\n', '[[ ab == @(a)#b ]] && echo y\n',
     'cat <(case x in\nx) echo x ;; # real\nesac\n) # yes\n',
 ]
 REFUSED_SOURCES = [("refused.yaml", source) for source in ['&k run: x\n*k: |\n  # yes\n',
-    '&k run: |\n  # yes\n',
-    '!!str run: |\n  # yes\n',
+    '&k run: |\n  # yes\n', '!!str run: |\n  # yes\n',
 ]] + [("refused.sh", source) for source in REFUSED_SHELL] + [
     ("refused.yaml", "run: |\n" + "".join("  " + line for line in source.splitlines(keepends=True)))
     for source in REFUSED_SHELL if '$((' in source or source.startswith('((')]
@@ -206,8 +204,7 @@ OPEN_SOURCES = [("open.sh", source) for source in OPEN_SCOPES] + [
 
 
 @pytest.mark.parametrize("name,source", [("bad.py", "def (\n"), ("bad.py", "x = '\n"), ("bad.js", "const = 1;"), ("bad.jsx", "<div>"),
-    ("bad.sh", "cat <<EOF\n# body\n"),
-] + OPEN_SOURCES + REFUSED_SOURCES)
+    ("bad.sh", "cat <<EOF\n# body\n"),] + OPEN_SOURCES + REFUSED_SOURCES)
 def test_unmeasurable_is_an_error(name: str, source: str, tmp_path: Path) -> None:
     if name.endswith((".js", ".jsx")) and not (ESPREE / "espree" / "package.json").is_file():
         pytest.skip("espree is not installed")
@@ -251,8 +248,7 @@ def test_unfinished_scopes_cli(name: str, source: str, tmp_path: Path) -> None:
 @pytest.mark.skipif(sys.platform == 'win32', reason='POSIX bash runtime evidence; Windows uses the WSL stub')
 @pytest.mark.parametrize('source,stdout,comments', [('# first\\\nprintf second\n', 'second', 7),
     ('echo ${x:-$(echo x # real\n)}\n', 'x\n', 5),
-    ('echo ${x:-`echo x # real\n`}\n', 'x\n', 5),
-])
+    ('echo ${x:-`echo x # real\n`}\n', 'x\n', 5),])
 def test_shell_comments_match_execution(source, stdout, comments):
     result = subprocess.run(['bash', '-c', source], capture_output=True, text=True, check=True)
     assert result.stdout == stdout
