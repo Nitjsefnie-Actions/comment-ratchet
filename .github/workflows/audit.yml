@@ -37,3 +37,6 @@ jobs:
           sdist-wheels: ''
           sdist-wheels-for: ''
           ignore-vulns: ''
+          ecosystems: 'python npm'
+          node-version: '24.22.3'
+          pnpm-version: '12.23.0'
