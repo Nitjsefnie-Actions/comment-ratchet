@@ -186,13 +186,11 @@ REFUSED_SHELL = ['echo "$(( $(echo 1 # \'\n) + 1 ))"\n',
     "cat <<$'\\xC3\\xA9'\n# data\nÃ©\n# more\né\n# yes\n",
     "cat <<E'OF'\n# data\nEOF\n",
     'echo "$(case x in\nx) echo x ;;\nesac\n)"\n', 'echo "$(time case x in\nx) echo x ;;\nesac\n)"\n',
-    'echo "`case x in\nx) echo x ;;\nesac\n`"\n', '[[ ab =~ (a)#b ]] && echo y\n',
-    '[[ ab == @(a)#b ]] && echo y\n',
+    'echo "`case x in\nx) echo x ;;\nesac\n`"\n', '[[ ab =~ (a)#b ]] && echo y\n', '[[ ab == @(a)#b ]] && echo y\n',
     'cat <(case x in\nx) echo x ;; # real\nesac\n) # yes\n',
 ]
 REFUSED_SOURCES = [("refused.yaml", source) for source in ['&k run: x\n*k: |\n  # yes\n',
-    '&k run: |\n  # yes\n',
-    '!!str run: |\n  # yes\n',
+    '&k run: |\n  # yes\n', '!!str run: |\n  # yes\n',
 ]] + [("refused.sh", source) for source in REFUSED_SHELL] + [
     ("refused.yaml", "run: |\n" + "".join("  " + line for line in source.splitlines(keepends=True)))
     for source in REFUSED_SHELL if '$((' in source or source.startswith('((')]
@@ -206,8 +204,7 @@ OPEN_SOURCES = [("open.sh", source) for source in OPEN_SCOPES] + [
 
 
 @pytest.mark.parametrize("name,source", [("bad.py", "def (\n"), ("bad.py", "x = '\n"), ("bad.js", "const = 1;"), ("bad.jsx", "<div>"),
-    ("bad.sh", "cat <<EOF\n# body\n"),
-] + OPEN_SOURCES + REFUSED_SOURCES)
+    ("bad.sh", "cat <<EOF\n# body\n"),] + OPEN_SOURCES + REFUSED_SOURCES)
 def test_unmeasurable_is_an_error(name: str, source: str, tmp_path: Path) -> None:
     if name.endswith((".js", ".jsx")) and not (ESPREE / "espree" / "package.json").is_file():
         pytest.skip("espree is not installed")
@@ -251,8 +248,7 @@ def test_unfinished_scopes_cli(name: str, source: str, tmp_path: Path) -> None:
 @pytest.mark.skipif(sys.platform == 'win32', reason='POSIX bash runtime evidence; Windows uses the WSL stub')
 @pytest.mark.parametrize('source,stdout,comments', [('# first\\\nprintf second\n', 'second', 7),
     ('echo ${x:-$(echo x # real\n)}\n', 'x\n', 5),
-    ('echo ${x:-`echo x # real\n`}\n', 'x\n', 5),
-])
+    ('echo ${x:-`echo x # real\n`}\n', 'x\n', 5),])
 def test_shell_comments_match_execution(source, stdout, comments):
     result = subprocess.run(['bash', '-c', source], capture_output=True, text=True, check=True)
     assert result.stdout == stdout
@@ -405,7 +401,7 @@ def test_sql_plain_continuation_keeps_backslash_literal(source, want, tmp_path):
     assert counter.measure_files(tmp_path, {path.name: 'sql'}) == {path.name: want}
 
 
-BAD_TS = ['const = 1;', 'let x="open', '/* open', 'let x=`open', 'let x=/[/', 'function f( {',]
+BAD_TS = ['const = 1;', 'let x="open', '/* open', 'let x=`open', 'let x=/[/', 'function f( {', '\ufeff#!/usr/bin/env node\n// c\nlet x=1;\n',]
 BAD_SQL = ["select 'open", 'select "open', 'select $$open', 'select $tag$open',
     'select $tag$open$TAG$', '/* open', '/* outer /* inner */', '/* outer /* inner', "select 'a\\'-- c\n'", "select E'a\\'", "select e'a\\'",
     "SELECT E'a'\n'\\'", "SELECT e'a'\n'\\'", "SELECT E'a'\n'\\'; --real\n", "SELECT e'a'\n'\\'; --real\n",
@@ -414,11 +410,15 @@ BAD_SQL = ["select 'open", 'select "open', 'select $$open', 'select $tag$open',
 
 @pytest.mark.parametrize('name,source', [(f'bad.{ext}', source) for ext in ['ts', 'tsx', 'mts', 'cts'] for source in BAD_TS
 ] + [(f'bad.{ext}', 'const x=<div/>;') for ext in ['ts', 'mts', 'cts']] + [('bad.tsx', 'const x=<div>')] + [('bad.tsx', 'const x=<number>1;')]
+  + [(f'weird\\bad.{ext}', 'const x = ;\n') for ext in ['ts', 'tsx', 'mts', 'cts']]
   + [('bad.sql', source) for source in BAD_SQL])
 def test_typescript_sql_failure_names_file(name, source, tmp_path):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
     (tmp_path / name).write_text(source)
-    subprocess.run(['git', '-C', str(tmp_path), 'add', name], check=True)
+    if '\\' in name:  # a normalized weird/bad.<ext> must not stand in for it
+        (tmp_path / 'weird').mkdir()
+        (tmp_path / name.replace('\\', '/')).write_text('const ok = 1;\n')
+    subprocess.run(['git', '-C', str(tmp_path), 'add', '.'], check=True)
     result = subprocess.run([sys.executable, '-I', str(ROOT / 'scripts/ci/comment_share.py'), '--report', '--root', str(tmp_path)],
                             capture_output=True, text=True)
     assert result.returncode == 1
