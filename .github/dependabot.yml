@@ -52,6 +52,15 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # The pinned pylint bounds astroid (<=4.4), isort (<10) and mccabe (<0.8):
+    # skip the update types each bound refuses; security updates still arrive.
+    ignore:
+      - dependency-name: astroid
+        update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: isort
+        update-types: ["version-update:semver-major"]
+      - dependency-name: mccabe
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: pip
     directory: /.github/workflows
     schedule:
