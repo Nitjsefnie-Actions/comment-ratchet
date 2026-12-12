@@ -9,8 +9,8 @@ from unittest.mock import patch
 import pytest
 
 from scripts.ci import push_records
-from tests.test_ci_comment_baseline import commit, git, write_records
-from tests.test_push_records import action_env, consumer, tip  # pylint: disable=unused-import
+from tests.test_ci_comment_baseline import git, write_records
+from tests.test_push_records import action_env, advance, consumer, tip  # pylint: disable=unused-import
 
 LOST = (128, 'ssh: Could not resolve hostname github.com: Temporary failure in name resolution\nfatal: Could not read from remote repository.')
 
@@ -39,7 +39,7 @@ def push(consumer, monkeypatch):
     return run
 
 @pytest.mark.parametrize('fault', [LOST, None, (128, 'git@github.com: Permission denied (publickey).'),
-    (1, ' ! [remote rejected] a1 -> main (failure)'), (1, ' ! [remote rejected] a1 -> main (Internal Server Error)')])
+    *((1, f' ! [remote rejected] a1 -> main ({reason})') for reason in ('failed', 'failure', 'unpacker error', 'Internal Server Error'))])
 def test_a_transient_push_fault_is_retried(consumer, push, fault):
     assert push({'push': [fault, fault]}) == (0, [1, 2])
     assert git(consumer[1], 'rev-parse', 'main^') == consumer[2]
@@ -53,21 +53,19 @@ def test_a_connection_git_reports_lost_is_retried(consumer, push):
 
 def test_a_branch_that_moves_between_attempts_yields(consumer, push, capsys):
     repo, origin, sha = consumer
-    def move():
-        if tip(origin) == sha:
-            (repo / 'y.py').write_text('y = 1\n')
-            git(repo, 'push', '-q', str(origin), f'{commit(repo, "a newer push")}:refs/heads/main')
-    assert push({'push': [LOST], 'fetch': [LOST, None]}, move) == (0, [1, 1, 2])
+    assert push({'push': [LOST], 'fetch': [LOST, None]}, lambda: tip(origin) != sha or advance(repo, origin)) == (0, [1, 1, 2])
     assert f'::notice::main moved past {sha}' in capsys.readouterr().out
     assert git(origin, 'log', '-1', '--format=%s', 'main') == 'a newer push'
 
 def test_an_outage_fails_after_a_bounded_wait(consumer, push, capsys):
     # The branch read retries only in the time the push left of the 300 s.
-    assert push({'push': [LOST] * 99, 'fetch': [LOST] * 99}) == (1, [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16])
-    assert f'{LOST[1]}; reading main failed: {LOST[1]}' in capsys.readouterr().err
+    assert push({'push': [None] * 99, 'fetch': [LOST] * 99}) == (1, [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16])
+    err = capsys.readouterr().err
+    assert 'git push failed, retrying in 1s: git push timed out after 120 s' in err
+    assert f'refused: git push timed out after 120 s; reading main failed: {LOST[1]}' in err
     assert tip(consumer[1]) == consumer[2]
 
-@pytest.mark.parametrize('refusal', [(128, 'ERROR: The key you are authenticating with has been marked as read only.'),
+@pytest.mark.parametrize('refusal', [(128, 'Warning: Permanently added github.com.\nERROR: The key you are authenticating with has been marked as read only.'),
     (128, 'Host key verification failed.'), (1, ' ! [remote rejected] a1 -> main (pre-receive hook declined)'), (1, ' ! [rejected] a1 -> main (fetch first)')])
 def test_a_verdict_is_not_retried(push, refusal):
     assert push({'push': [refusal], 'fetch': [(128, "fatal: couldn't find remote ref refs/heads/main")]}) == (1, [])
