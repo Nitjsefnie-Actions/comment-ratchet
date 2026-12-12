@@ -40,6 +40,9 @@
         31.91,
         42.95
       ],
+      "tests/test_push_retry.py": [
+        9.43
+      ],
       "tests/test_require_tight.py": [
         22.95,
         16.74,
@@ -74,6 +77,9 @@
       "tests/test_push_records.py": [
         20.22,
         29.49
+      ],
+      "tests/test_push_retry.py": [
+        2.54
       ],
       "tests/test_require_tight.py": [
         10.98,
