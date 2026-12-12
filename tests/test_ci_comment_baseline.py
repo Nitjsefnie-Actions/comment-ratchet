@@ -10,11 +10,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts' / 'ci'))
 
-
 def policy():
     import comment_baseline
     return comment_baseline
-
 
 @pytest.mark.parametrize('counts,baseline,want', [((15, 100), {}, False), ((149999999999999999, 1000000000000000000), {}, False),
     ((150000000000000001, 1000000000000000000), {}, True), ((20, 100), {'x.py': [19, 100]}, True), ((20, 80), {'x.py': [20, 100]}, False),
@@ -24,12 +22,10 @@ def policy():
 def test_exact_boundary_and_rise(counts, baseline, want):
     assert bool(policy().violations({'x.py': counts}, baseline)) is want
 
-
 def test_tighten_lowers_drops_and_never_raises():
     baseline = {'lower.py': [30, 100], 'drop.py': [20, 100], 'rise.py': [20, 100], 'gone.py': [20, 100]}
     measured = {'lower.py': (25, 100), 'drop.py': (15, 100), 'rise.py': (21, 100)}
     assert policy().tightened(baseline, measured) == {'lower.py': [25, 100], 'rise.py': [20, 100]}
-
 
 @pytest.mark.parametrize('counts,want', [((30, 100), [30, 100]), ((20, 50), [20, 50]), ((40, 200), [40, 100]), ((39, 50), [40, 100]),
     ((41, 200), [40, 100]), ((41, 100), [40, 100]), ((40, 80), [40, 100]), ((15, 100), None), ((40, 267), None),])
@@ -37,40 +33,33 @@ def test_tighten_requires_fewer_comments_without_a_share_rise(counts, want):
     expected = {} if want is None else {'x.py': want}
     assert policy().tightened({'x.py': [40, 100]}, {'x.py': counts}) == expected
 
-
 @pytest.mark.parametrize('entry', [[101, 100], [20.5, 100], [True, 100], [20, 0], [-1, 100], [20], '20%', [20, 100, 1]])
 def test_invalid_entry_refused(entry):
     with pytest.raises(ValueError, match='x.py'):
         policy().decode_records(json.dumps({'x.py': entry}))
-
 
 @pytest.mark.parametrize('path', ['../x.py', '/x.py', 'a/../x.py', './x.py', 'a//x.py', 'a\\x.py', '', 'a\nx.py'])
 def test_record_paths_safe(path):
     with pytest.raises(ValueError):
         policy().decode_records(json.dumps({path: [20, 100]}))
 
-
 @pytest.mark.parametrize('raw', ['[]', 'null', '{"x.py":[20,100],"x.py":[30,100]}'])
 def test_records_are_an_unambiguous_object(raw):
     with pytest.raises(ValueError):
         policy().decode_records(raw)
 
-
 def git(root, *args):
     return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True, check=True).stdout.strip()
-
 
 def init_repo(root):
     git(root, 'init', '-q')
     git(root, 'config', 'user.name', 'Comment ratchet tests')
     git(root, 'config', 'user.email', 'tests@example.com')
 
-
 def commit(root, subject):
     git(root, 'add', '.')
     git(root, 'commit', '-qm', subject)
     return git(root, 'rev-parse', 'HEAD')
-
 
 @pytest.fixture
 def repo(tmp_path):
@@ -80,18 +69,15 @@ def repo(tmp_path):
     commit(tmp_path, 'base without records')
     return tmp_path
 
-
 def write_records(repo, data, name='.github/comment-share.json'):
     path = repo / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
     return path
 
-
 def cli(repo, *args):
     return subprocess.run([sys.executable, str(ROOT / 'scripts/ci/comment_baseline.py'), '--root', str(repo), *args],
                           capture_output=True, text=True, check=False)
-
 
 def test_tighten_seeds_without_extra_step_and_serializes(repo):
     (repo / 'a.sh').write_text('# yes\n')
@@ -104,7 +90,6 @@ def test_tighten_seeds_without_extra_step_and_serializes(repo):
     first = target.read_bytes()
     assert cli(repo, '--mode', 'tighten').returncode == 0
     assert target.read_bytes() == first
-
 
 @pytest.mark.parametrize('code', ['x' * 62, 'x' * 58, 'y' * 60], ids=['growth', 'shrink', 'replacement'])
 def test_code_only_edits_leave_records_byte_identical(repo, code):
@@ -121,7 +106,6 @@ def test_code_only_edits_leave_records_byte_identical(repo, code):
     assert result.returncode == 0, result.stderr
     assert records.read_bytes() == before
 
-
 @pytest.mark.parametrize('code_bytes', [680, 681])
 def test_code_only_graduation_drops_record(repo, code_bytes):
     # # + 119 c = 120 comments; 180 x = 180 code bytes: (120, 300).
@@ -135,7 +119,6 @@ def test_code_only_graduation_drops_record(repo, code_bytes):
     result = cli(repo, '--mode', 'tighten')
     assert result.returncode == 0, result.stderr
     assert json.loads(records.read_bytes()) == {}
-
 
 def test_equal_base_share_no_longer_bypasses_the_record(repo):
     # # + 79 c = 80 comments; 120 x = 120 code: (80, 200), equal to 40/100.
@@ -157,7 +140,6 @@ def test_equal_base_share_no_longer_bypasses_the_record(repo):
     commit(repo, 'dilute below the record share')
     assert cli(repo, '--base-ref', base).returncode == 0
 
-
 @pytest.mark.parametrize('recorded_comments', [10, 15])
 def test_record_at_or_below_target_still_binds_graduated_head(repo, recorded_comments):
     source = repo / 'x.py'
@@ -172,7 +154,6 @@ def test_record_at_or_below_target_still_binds_graduated_head(repo, recorded_com
     assert result.returncode == 1
     assert 'x.py: (12, 100) exceeds [10, 100]' in result.stderr
 
-
 def test_above_target_head_keeps_base_comment_limit(repo):
     source = repo / 'x.py'
     # Base: 10 comments (# + 9 c) + 90 code = (10, 100), record 40/100.
@@ -185,7 +166,6 @@ def test_above_target_head_keeps_base_comment_limit(repo):
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 1
     assert 'x.py: (12, 70) exceeds [10, 100]' in result.stderr
-
 
 def test_only_changed_files_are_measured_at_base(repo, monkeypatch, capsys):
     name = 'nested/naïve name.py'
@@ -211,7 +191,6 @@ def test_only_changed_files_are_measured_at_base(repo, monkeypatch, capsys):
     assert f'{name}: (45, 220) exceeds [40, 200]' in capsys.readouterr().err
     assert base_paths == {name}
 
-
 @pytest.mark.parametrize('comments,code,want', [(45, 60, 1), (40, 50, 0)])
 def test_unmeasurable_base_source_falls_back_to_record(repo, comments, code, want):
     source = repo / 'x.py'
@@ -228,7 +207,6 @@ def test_unmeasurable_base_source_falls_back_to_record(repo, comments, code, wan
     assert 'cannot be parsed' not in result.stderr
     if want:
         assert 'x.py: (45, 105) exceeds [40, 100]' in result.stderr
-
 
 def test_code_growth_then_deletion_accepts_current_base_share(repo):
     source = repo / 'x.py'
@@ -247,7 +225,6 @@ def test_code_growth_then_deletion_accepts_current_base_share(repo):
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 0, result.stderr
 
-
 def test_recorded_file_new_at_base_uses_record(repo):
     write_records(repo, {'x.py': [3, 6], 'new.py': [40, 100]})
     base = commit(repo, 'record absent file')
@@ -257,7 +234,6 @@ def test_recorded_file_new_at_base_uses_record(repo):
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 1
     assert 'new.py: (41, 100) exceeds [40, 100]' in result.stderr
-
 
 def test_base_language_is_classified_from_base_content(repo):
     source = repo / 'tool'
@@ -269,7 +245,6 @@ def test_base_language_is_classified_from_base_content(repo):
     commit(repo, 'pr gives file a shell shebang')
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 0, result.stderr
-
 
 @pytest.mark.parametrize('head,want,names', [({'x.py': [3, 6]}, 0, []), ({'x.py': [4, 6]}, 1, ['x.py']), ({}, 1, ['x.py']),
     ({'x.py': [3, 6], 'extra.py': [2, 3]}, 1, ['extra.py']), (None, 1, ['tighten']), ({'x.py': [2, 6]}, 1, ['x.py']),
@@ -286,7 +261,6 @@ def test_absent_base_requires_exact_head_seed(repo, head, want, names):
     if head is None:
         assert 'seed' in result.stderr
 
-
 def test_absent_base_records_use_exact_head_seed_for_changed_source(repo):
     # The repo fixture has #hi = 3 and x=1 = 3: base pair (3, 6), no records.
     base = git(repo, 'rev-parse', 'HEAD')
@@ -296,7 +270,6 @@ def test_absent_base_records_use_exact_head_seed_for_changed_source(repo):
     commit(repo, 'change source and commit exact adoption seed')
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 0, result.stderr
-
 
 def test_lower_equal_deleted_and_graduated_pass_then_tighten(repo):
     write_records(repo, {'x.py': [4, 6], 'gone.sh': [2, 3]})
@@ -309,7 +282,6 @@ def test_lower_equal_deleted_and_graduated_pass_then_tighten(repo):
     assert cli(repo, '--base-ref', base).returncode == 0
     assert cli(repo, '--mode', 'tighten').returncode == 0
     assert json.loads((repo / '.github/comment-share.json').read_text()) == {}
-
 
 def test_code_deletion_cannot_loosen_records_across_prs(repo):
     source = repo / 'x.py'
@@ -335,7 +307,6 @@ def test_code_deletion_cannot_loosen_records_across_prs(repo):
     assert second.returncode == 1, second.stdout
     assert 'x.py: (95, 100) exceeds [20, 100]' in second.stderr
 
-
 def test_custom_target_and_records(repo):
     result = cli(repo, '--mode', 'tighten', '--target', '50', '--records', 'policy.json')
     assert result.returncode == 0, result.stderr
@@ -343,13 +314,11 @@ def test_custom_target_and_records(repo):
     base = commit(repo, 'at target')
     assert cli(repo, '--base-ref', base, '--target', '50', '--records', 'policy.json').returncode == 0
 
-
 def test_invalid_base_does_not_fall_back(repo):
     write_records(repo, {'x.py': [3, 6]})
     result = cli(repo, '--base-ref', 'nonexistent')
     assert result.returncode == 1
     assert 'base-ref' in result.stderr
-
 
 def test_missing_base_object_is_fetched_in_consumer_checkout(tmp_path):
     origin = tmp_path / 'origin'
@@ -368,7 +337,6 @@ def test_missing_base_object_is_fetched_in_consumer_checkout(tmp_path):
     assert git(head, 'rev-parse', 'FETCH_HEAD') == remote_base
     assert git(head, 'rev-parse', '--is-shallow-repository') == 'false'
 
-
 def test_malformed_base_records_cannot_use_head_fallback(repo):
     target = write_records(repo, {'x.py': [3, 6]})
     target.write_text('not json')
@@ -378,7 +346,6 @@ def test_malformed_base_records_cannot_use_head_fallback(repo):
     assert result.returncode == 1
     assert 'records' in result.stderr
 
-
 def test_tighten_adds_new_records_without_raising_existing(repo):
     write_records(repo, {'x.py': [2, 6], 'gone.py': [2, 3], 'graduated.py': [2, 3]})
     (repo / 'new.sh').write_text('# yes\n')
@@ -387,7 +354,6 @@ def test_tighten_adds_new_records_without_raising_existing(repo):
     result = cli(repo, '--mode', 'tighten')
     assert result.returncode == 0, result.stderr
     assert json.loads((repo / '.github/comment-share.json').read_bytes()) == {'x.py': [2, 6], 'new.sh': [4, 4]}
-
 
 def test_tighten_reports_over_record_files_without_failing(repo):
     # Head (45, 105) sits above the record [40, 100] on both dimensions
@@ -408,7 +374,6 @@ def test_tighten_reports_over_record_files_without_failing(repo):
     assert records.read_bytes() == before
     assert cli(repo, '--mode', 'tighten').returncode == 0
     assert records.read_bytes() == before
-
 
 @pytest.mark.parametrize('suffix,source,want', [('ts', '// c\nexport const x = 1;\n', [3, 18]), ('tsx', '// c\nexport const x = 1;\n', [3, 18]),
     ('mts', '// c\nexport const x = 1;\n', [3, 18]), ('cts', '// c\nexport const x = 1;\n', [3, 18]),
