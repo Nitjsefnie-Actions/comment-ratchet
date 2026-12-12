@@ -22,7 +22,7 @@ MESSAGE = 'ci: tighten comment-ratchet records'
 # Verdicts git exits 128 for, as it does for a lost connection. GitHub at times gives
 # a valid key `Permission denied (publickey)`, so that is retried.
 ANSWERED = re.compile(r"^ERROR: |Host key verification failed|couldn't find remote ref", re.MULTILINE)
-SERVER_FAULT = re.compile(r'\[remote rejected\].*\((?:failure|Internal Server Error)\)')
+SERVER_FAULT = re.compile(r'\[remote rejected\].*\((?:failed|failure|unpacker error|Internal Server Error)\)')
 RETRY_SECONDS = 300
 BOT = {f'GIT_{role}_{field}': value for role in ('AUTHOR', 'COMMITTER')
        for field, value in (('NAME', 'github-actions[bot]'),
