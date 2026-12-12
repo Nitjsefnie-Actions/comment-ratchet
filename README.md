@@ -182,7 +182,8 @@ requirements and the npm lockfile all come from the action's own directory;
 consumer modules and package install scripts are not executed. Espree and TypeScript install
 with `npm ci` against committed integrity hashes; ruamel.yaml installs from an
 exact version and SHA-256 pin, wheel only, with `pip install --require-hashes`
-in an isolated venv. Consumer `PYTHONPATH` is excluded.
+in an isolated venv. A failed pip install runs again after a doubling pause, with
+no try started after 300 seconds. Consumer `PYTHONPATH` is excluded.
 
 ## Ratchet and records
 
