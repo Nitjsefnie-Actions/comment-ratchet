@@ -186,11 +186,15 @@ def test_a_moved_branch_passes_without_pushing(consumer):
     newer = advance(repo, origin)
     git(repo, 'checkout', '-q', sha)
     refs = git(repo, 'for-each-ref')
-    measured, pushed = run_action(repo, sha)
+    trace = repo.parent / 'git-events.json'
+    measured, pushed = run_action(repo, sha, GIT_TRACE2_EVENT=str(trace))
     assert measured.returncode == 0, measured.stderr
-    assert pushed.returncode == 0, pushed.stderr
+    assert pushed is not None and pushed.returncode == 0, pushed and pushed.stderr
     assert f'::notice::main moved past {sha}' in pushed.stdout
     assert tip(origin) == newer
+    events = [json.loads(line) for line in trace.read_text().splitlines()]
+    [fetch] = [e['sid'] for e in events if e['event'] == 'start' and 'fetch' in e['argv'] and any(arg.endswith('/probe') for arg in e['argv'])]
+    assert not [e['argv'] for e in events if e['event'] == 'child_start' and e['sid'] == fetch and 'maintenance' in e['argv']]
     # Reading the tip, an object the workspace holds, leaves its refs and FETCH_HEAD alone.
     assert git(repo, 'for-each-ref') == refs
     assert not (repo / '.git' / 'FETCH_HEAD').exists()
@@ -226,6 +230,13 @@ def test_no_git_call_receives_the_key(consumer, refused, want, verbs):
     assert verbs <= {call['args'][2] for call in calls if call['args'][:1] == ['-C']}
     assert [call['args'] for call in calls if call['key_in_env']] == []
 
+def run_refused(repo, sha, **overrides):
+    measured, pushed = run_action(repo, sha, **overrides)
+    assert measured.returncode == 0, measured.stderr
+    assert pushed is not None and pushed.returncode == 1, pushed and pushed.stderr
+    assert '::notice::' not in pushed.stdout
+    return pushed
+
 def test_a_tip_without_github_sha_fails_naming_it(consumer):
     repo, origin, sha = consumer
     other = repo.parent / 'other'
@@ -235,11 +246,8 @@ def test_a_tip_without_github_sha_fails_naming_it(consumer):
     rewritten = commit(other, 'unrelated history')
     git(other, 'push', '-q', str(origin), f'+{rewritten}:refs/heads/main')
     refs = git(repo, 'for-each-ref')
-    measured, pushed = run_action(repo, sha)
-    assert measured.returncode == 0, measured.stderr
-    assert pushed.returncode == 1
+    pushed = run_refused(repo, sha)
     assert f'main is at {rewritten}, which does not contain {sha}' in pushed.stderr
-    assert '::notice::' not in pushed.stdout
     assert tip(origin) == rewritten
     # The unrelated history was read to decide, but the workspace keeps none of
     # it: exit 1 is a missing object, where a broken probe of the repository exits 128.
@@ -251,9 +259,7 @@ def test_a_tip_without_github_sha_fails_naming_it(consumer):
 def test_a_refusal_without_movement_fails_naming_it(consumer):
     repo, origin, sha = consumer
     refuse_push(origin)
-    measured, pushed = run_action(repo, sha)
-    assert measured.returncode == 0, measured.stderr
-    assert pushed.returncode == 1
+    pushed = run_refused(repo, sha)
     assert f'refused while main stood at {sha}' in pushed.stderr
     assert 'denied by the ruleset' in pushed.stderr
     assert tip(origin) == sha
@@ -334,11 +340,8 @@ def test_an_ambient_ssh_command_cannot_replace_the_pinned_one(consumer):
 def test_an_unreadable_branch_after_a_refusal_fails(consumer):
     repo, origin, sha = consumer
     refuse_push(origin)
-    measured, pushed = run_action(repo, sha, FAKE_SSH_REFUSE='git-upload-pack')
-    assert measured.returncode == 0, measured.stderr
-    assert pushed.returncode == 1
+    pushed = run_refused(repo, sha, FAKE_SSH_REFUSE='git-upload-pack')
     assert 'reading main failed' in pushed.stderr
-    assert '::notice::' not in pushed.stdout
     assert tip(origin) == sha
 
 @pytest.mark.parametrize('call', [['rev-parse', 'FETCH_HEAD'], ['merge-base', '--is-ancestor']])
@@ -350,14 +353,11 @@ def test_a_failed_tip_read_after_a_refusal_fails_naming_it(consumer, call):
     fake.chmod(0o755)
     # The branch stays at sha, so the ancestry call reads sha against itself.
     failing = call + [sha, sha] if call[0] == 'merge-base' else call
-    measured, pushed = run_action(repo, sha, FAKE_GIT_LOG=str(repo.parent / 'git.log'), FAKE_GIT_FAIL=json.dumps(failing))
-    assert measured.returncode == 0, measured.stderr
-    assert pushed.returncode == 1
+    pushed = run_refused(repo, sha, FAKE_GIT_LOG=str(repo.parent / 'git.log'), FAKE_GIT_FAIL=json.dumps(failing))
     assert 'Traceback' not in pushed.stderr
     assert pushed.stderr.startswith('comment-ratchet push refused: ')
     assert 'denied by the ruleset' in pushed.stderr
     assert 'reading main failed: fatal: injected read failure' in pushed.stderr
-    assert '::notice::' not in pushed.stdout
     assert not list((repo.parent / 'runner').iterdir())
 
 def test_a_key_without_a_step_output_fails(consumer):
