@@ -92,7 +92,11 @@ When tighten changes nothing, nothing is pushed, so the records commit's own
 run pushes nothing. Otherwise the action commits the records file alone on
 top of `github.sha`, as `github-actions[bot]` with the message
 `ci: tighten comment-ratchet records`, and pushes it as a fast-forward of the
-default branch. A refused push passes with a notice when the default branch
+default branch. A push that fails on the connection, a timeout or a GitHub server
+error runs again after a doubling pause, and so does the branch read that follows
+a failed push, with no retry started after 300 seconds in all. GitHub can answer
+`Permission denied (publickey)` in passing, so a wrong key is retried too before
+it fails. A refused push passes with a notice when the default branch
 has moved past `github.sha` to a tip that contains it: the newer push's run
 measures again, and a records file is never merged or rebased. A refusal while
 the branch stands at `github.sha`, or at any tip that does not contain it,
