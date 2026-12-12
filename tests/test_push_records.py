@@ -1,19 +1,20 @@
 """A default-branch push commits its own tightened records."""
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from ruamel.yaml import YAML
 
+from scripts.ci import push_records
 from tests.test_ci_comment_baseline import commit, git, init_repo, write_records
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts' / 'ci'))
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = '.github/comment-share.json'
@@ -30,8 +31,7 @@ import json, os, shlex, stat, subprocess, sys
 args = sys.argv[1:]
 options = [args[at + 1] for at, arg in enumerate(args) if arg == '-o']
 identity = args[args.index('-i') + 1]
-hosts = next(option.split('=', 1)[1] for option in options
-             if option.startswith('UserKnownHostsFile='))
+hosts = next(option.split('=', 1)[1] for option in options if option.startswith('UserKnownHostsFile='))
 verb, path = shlex.split(args[-1])
 with open(os.environ['FAKE_SSH_LOG'], 'a') as log:
     log.write(json.dumps({{
@@ -44,20 +44,17 @@ if os.environ.get('FAKE_SSH_REFUSE') == verb:
 sys.exit(subprocess.call(['git', verb.removeprefix('git-'), os.environ['FAKE_SSH_REPO']]))
 '''
 
-
 # Records whether each git call's environment carries the key, then runs git,
 # or fails the one call FAKE_GIT_FAIL names as git does.
 FAKE_GIT = '''#!{python}
 import json, os, sys
 with open(os.environ['FAKE_GIT_LOG'], 'a') as log:
-    log.write(json.dumps({{'args': sys.argv[1:],
-                          'key_in_env': 'COMMENT_RATCHET_PUSH_KEY' in os.environ}}) + '\\n')
+    log.write(json.dumps({{'args': sys.argv[1:], 'key_in_env': 'COMMENT_RATCHET_PUSH_KEY' in os.environ}}) + '\\n')
 if sys.argv[3:] == json.loads(os.environ.get('FAKE_GIT_FAIL', 'null')):
     print('fatal: injected read failure', file=sys.stderr)
     sys.exit(128)
 os.execv({git!r}, ['git', *sys.argv[1:]])
 '''
-
 
 @pytest.fixture
 def consumer(tmp_path):
@@ -81,37 +78,33 @@ def consumer(tmp_path):
     ssh.chmod(0o755)
     return repo, origin, sha
 
-
 def ssh_calls(repo):
     log = repo.parent / 'ssh.log'
     return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
-
-def run_action(repo, sha, key='test-key', **overrides):
-    """run.py, then the push step when the measuring step reports a change."""
-    runner = repo.parent / 'runner'
-    output = runner.parent / 'output'
+def action_env(repo, sha, key):
+    output = repo.parent / 'output'
     output.write_text('')
-    env = dict(os.environ, GITHUB_WORKSPACE=str(repo), GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/main', GITHUB_SHA=sha,
-               GITHUB_REPOSITORY='owner/consumer', GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(runner), COMMENT_RATCHET_DEFAULT_BRANCH='main',
+    return dict(os.environ, GITHUB_WORKSPACE=str(repo), GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/main', GITHUB_SHA=sha,
+               GITHUB_REPOSITORY='owner/consumer', GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(repo.parent / 'runner'), COMMENT_RATCHET_DEFAULT_BRANCH='main',
                COMMENT_RATCHET_MODE='auto', COMMENT_RATCHET_RECORDS=RECORDS, COMMENT_RATCHET_PUSH_KEY=key,
                COMMENT_RATCHET_PUSH_KEY_SET=str(bool(key)).lower(), GITHUB_WORKFLOW='comment share', GITHUB_WORKFLOW_REF=STANDALONE,
                **{JOB_REF_ENV: STANDALONE}, PATH=f'{repo.parent / "bin"}{os.pathsep}{os.environ["PATH"]}',
                FAKE_SSH_LOG=str(repo.parent / 'ssh.log'), FAKE_SSH_REPO=str(repo.parent / 'origin.git'))
+
+def run_action(repo, sha, key='test-key', **overrides):
+    env = action_env(repo, sha, key)
     env.update(overrides)
     # As in action.yml, the measuring step never receives the key.
     measuring = {name: value for name, value in env.items() if name != 'COMMENT_RATCHET_PUSH_KEY'}
     measured = subprocess.run([sys.executable, '-I', str(ROOT / 'run.py')], cwd=repo, env=measuring, capture_output=True, text=True, check=False)
-    if measured.returncode or output.read_text() != 'changed=true\n':
+    if measured.returncode or Path(env['GITHUB_OUTPUT']).read_text() != 'changed=true\n':
         return measured, None
-    pushed = subprocess.run([sys.executable, '-I', str(ROOT / 'scripts/ci/push_records.py')],
-                            cwd=repo, env=env, capture_output=True, text=True, check=False)
+    pushed = subprocess.run([sys.executable, '-I', str(ROOT / 'scripts/ci/push_records.py')], cwd=repo, env=env, capture_output=True, text=True, check=False)
     return measured, pushed
-
 
 def tip(origin):
     return git(origin, 'rev-parse', 'refs/heads/main')
-
 
 def test_the_key_reaches_only_the_gated_push_step():
     steps = YAML(typ='safe', pure=True).load(ROOT / 'action.yml')['runs']['steps']
@@ -122,7 +115,6 @@ def test_the_key_reaches_only_the_gated_push_step():
     assert measuring['env']['COMMENT_RATCHET_PUSH_KEY_SET'] == "${{ inputs.push-key != '' }}"
     leaked = [step for step in steps if step not in pushing and 'inputs.push-key }}' in str(step)]
     assert not leaked
-
 
 def test_a_default_branch_push_tightens_and_pushes(consumer):
     repo, origin, sha = consumer
@@ -140,7 +132,6 @@ def test_a_default_branch_push_tightens_and_pushes(consumer):
         'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>|' 'ci: tighten comment-ratchet records')
     # The key file never outlives the push step.
     assert not list((repo.parent / 'runner').iterdir())
-    import push_records
     [call] = ssh_calls(repo)
     assert call['host'] == 'git@github.com' and call['path'] == 'owner/consumer.git'
     assert call['key'] == 'test-key\n' and call['mode'] == 0o600
@@ -155,12 +146,44 @@ def test_a_default_branch_push_tightens_and_pushes(consumer):
     assert pushed is None
     assert tip(origin) == new
 
-
-def test_a_moved_branch_passes_without_pushing(consumer):
-    repo, origin, sha = consumer
+def advance(repo, origin):
     (repo / 'y.py').write_text('y = 1\n')
     newer = commit(repo, 'a newer push')
     git(repo, 'push', '-q', str(origin), f'{newer}:refs/heads/main')
+    return newer
+
+def refuse_push(origin):
+    hook = origin / 'hooks' / 'pre-receive'
+    hook.write_text('#!/bin/sh\necho denied by the ruleset >&2\nexit 1\n')
+    hook.chmod(0o755)
+
+@pytest.mark.parametrize('moved', [True, False])
+def test_probe_cleanup_preserves_the_push_verdict(consumer, moved, monkeypatch, capsys):
+    repo, origin, sha = consumer
+    if moved:
+        advance(repo, origin)
+    else:
+        refuse_push(origin)
+    rmdir, attempts = os.rmdir, []
+    def busy(path, **kwargs):
+        if Path(path).name == 'objects':
+            attempts.append(path)
+            if not moved or len(attempts) == 1:
+                raise OSError(errno.ENOTEMPTY, 'Directory not empty')
+        return rmdir(path, **kwargs)
+    with patch.dict(os.environ, action_env(repo, sha, 'test-key')):
+        monkeypatch.setattr(os, 'rmdir', busy)
+        assert push_records.main() == (0 if moved else 1)
+    out, err = capsys.readouterr()
+    assert len(attempts) >= 2 and not list((repo.parent / 'runner').rglob('key'))
+    if moved:
+        assert f'::notice::main moved past {sha}' in out and not list((repo.parent / 'runner').iterdir())
+    else:
+        assert 'denied by the ruleset' in err and '::notice::' not in out
+
+def test_a_moved_branch_passes_without_pushing(consumer):
+    repo, origin, sha = consumer
+    newer = advance(repo, origin)
     git(repo, 'checkout', '-q', sha)
     refs = git(repo, 'for-each-ref')
     measured, pushed = run_action(repo, sha)
@@ -172,7 +195,6 @@ def test_a_moved_branch_passes_without_pushing(consumer):
     assert git(repo, 'for-each-ref') == refs
     assert not (repo / '.git' / 'FETCH_HEAD').exists()
 
-
 def test_a_shallow_checkout_reads_a_moved_branch(consumer):
     repo, origin, _ = consumer
     # A second commit puts the depth-1 clone's boundary above a parent it lacks.
@@ -182,23 +204,18 @@ def test_a_shallow_checkout_reads_a_moved_branch(consumer):
     shallow = repo.parent / 'shallow'
     subprocess.run(['git', 'clone', '-q', '--depth', '1', f'file://{origin}', str(shallow)], check=True)
     assert git(shallow, 'rev-parse', '--is-shallow-repository') == 'true'
-    (repo / 'y.py').write_text('y = 1\n')
-    newer = commit(repo, 'a newer push')
-    git(repo, 'push', '-q', str(origin), f'{newer}:refs/heads/main')
+    newer = advance(repo, origin)
     measured, pushed = run_action(shallow, sha)
     assert measured.returncode == 0, measured.stderr
     assert pushed.returncode == 0, pushed.stderr
     assert f'::notice::main moved past {sha}' in pushed.stdout
     assert tip(origin) == newer
 
-
 @pytest.mark.parametrize('refused,want,verbs', [(False, 0, {'commit-tree', 'push'}), (True, 1, {'commit-tree', 'push', 'fetch'})])
 def test_no_git_call_receives_the_key(consumer, refused, want, verbs):
     repo, origin, sha = consumer
     if refused:
-        hook = origin / 'hooks' / 'pre-receive'
-        hook.write_text('#!/bin/sh\nexit 1\n')
-        hook.chmod(0o755)
+        refuse_push(origin)
     fake = repo.parent / 'bin' / 'git'
     fake.write_text(FAKE_GIT.format(python=sys.executable, git=shutil.which('git')))
     fake.chmod(0o755)
@@ -208,7 +225,6 @@ def test_no_git_call_receives_the_key(consumer, refused, want, verbs):
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert verbs <= {call['args'][2] for call in calls if call['args'][:1] == ['-C']}
     assert [call['args'] for call in calls if call['key_in_env']] == []
-
 
 def test_a_tip_without_github_sha_fails_naming_it(consumer):
     repo, origin, sha = consumer
@@ -232,12 +248,9 @@ def test_a_tip_without_github_sha_fails_naming_it(consumer):
     assert git(repo, 'for-each-ref') == refs
     assert not (repo / '.git' / 'FETCH_HEAD').exists()
 
-
 def test_a_refusal_without_movement_fails_naming_it(consumer):
     repo, origin, sha = consumer
-    hook = origin / 'hooks' / 'pre-receive'
-    hook.write_text('#!/bin/sh\necho denied by the ruleset >&2\nexit 1\n')
-    hook.chmod(0o755)
+    refuse_push(origin)
     measured, pushed = run_action(repo, sha)
     assert measured.returncode == 0, measured.stderr
     assert pushed.returncode == 1
@@ -245,7 +258,6 @@ def test_a_refusal_without_movement_fails_naming_it(consumer):
     assert 'denied by the ruleset' in pushed.stderr
     assert tip(origin) == sha
     assert not list((repo.parent / 'runner').iterdir())
-
 
 def test_a_checkout_off_github_sha_fails_before_tightening(consumer):
     repo, origin, sha = consumer
@@ -259,7 +271,6 @@ def test_a_checkout_off_github_sha_fails_before_tightening(consumer):
     assert (repo / RECORDS).read_bytes() == before
     assert tip(origin) == sha
 
-
 @pytest.mark.parametrize('require_tight,want', [('false', 0), ('true', 1)])
 def test_an_empty_key_names_each_loose_entry(consumer, require_tight, want):
     repo, origin, sha = consumer
@@ -270,7 +281,6 @@ def test_an_empty_key_names_each_loose_entry(consumer, require_tight, want):
     assert report in measured.stderr
     assert (f'::warning::{report}' in measured.stdout) is (require_tight == 'false')
     assert tip(origin) == sha
-
 
 # A called job's workflow_ref names the reusable file while github.workflow_ref
 # names the caller's; the workflow name decides nothing, and an unknown job ref
@@ -298,14 +308,12 @@ def test_only_a_called_keyless_run_leaves_loose_entries_to_the_standalone_run(co
     assert ('::warning::' in measured.stdout) is (not called and require_tight == 'false')
     assert tip(origin) == sha
 
-
 def test_a_pull_request_never_pushes(consumer):
     repo, origin, sha = consumer
     measured, pushed = run_action(repo, sha, GITHUB_EVENT_NAME='pull_request', GITHUB_REF='refs/pull/1/merge', COMMENT_RATCHET_BASE_REF=sha)
     assert measured.returncode == 0, measured.stderr
     assert pushed is None
     assert tip(origin) == sha
-
 
 def test_a_malformed_records_file_fails(consumer):
     repo, _, _ = consumer
@@ -316,7 +324,6 @@ def test_a_malformed_records_file_fails(consumer):
     assert 'invalid records' in measured.stderr
     assert pushed is None
 
-
 def test_an_ambient_ssh_command_cannot_replace_the_pinned_one(consumer):
     repo, origin, sha = consumer
     _, pushed = run_action(repo, sha, GIT_SSH_COMMAND='false')
@@ -324,12 +331,9 @@ def test_an_ambient_ssh_command_cannot_replace_the_pinned_one(consumer):
     assert len(ssh_calls(repo)) == 1
     assert tip(origin) != sha
 
-
 def test_an_unreadable_branch_after_a_refusal_fails(consumer):
     repo, origin, sha = consumer
-    hook = origin / 'hooks' / 'pre-receive'
-    hook.write_text('#!/bin/sh\nexit 1\n')
-    hook.chmod(0o755)
+    refuse_push(origin)
     measured, pushed = run_action(repo, sha, FAKE_SSH_REFUSE='git-upload-pack')
     assert measured.returncode == 0, measured.stderr
     assert pushed.returncode == 1
@@ -337,13 +341,10 @@ def test_an_unreadable_branch_after_a_refusal_fails(consumer):
     assert '::notice::' not in pushed.stdout
     assert tip(origin) == sha
 
-
 @pytest.mark.parametrize('call', [['rev-parse', 'FETCH_HEAD'], ['merge-base', '--is-ancestor']])
 def test_a_failed_tip_read_after_a_refusal_fails_naming_it(consumer, call):
     repo, origin, sha = consumer
-    hook = origin / 'hooks' / 'pre-receive'
-    hook.write_text('#!/bin/sh\necho denied by the ruleset >&2\nexit 1\n')
-    hook.chmod(0o755)
+    refuse_push(origin)
     fake = repo.parent / 'bin' / 'git'
     fake.write_text(FAKE_GIT.format(python=sys.executable, git=shutil.which('git')))
     fake.chmod(0o755)
@@ -358,7 +359,6 @@ def test_a_failed_tip_read_after_a_refusal_fails_naming_it(consumer, call):
     assert 'reading main failed: fatal: injected read failure' in pushed.stderr
     assert '::notice::' not in pushed.stdout
     assert not list((repo.parent / 'runner').iterdir())
-
 
 def test_a_key_without_a_step_output_fails(consumer):
     repo, origin, sha = consumer
