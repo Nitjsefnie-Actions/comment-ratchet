@@ -40,7 +40,7 @@ with open(os.environ['FAKE_SSH_LOG'], 'a') as log:
         'key': open(identity).read(), 'hosts': open(hosts).read(),
         'key_in_env': 'COMMENT_RATCHET_PUSH_KEY' in os.environ}}) + '\\n')
 if os.environ.get('FAKE_SSH_REFUSE') == verb:
-    sys.exit(255)
+    sys.exit('ERROR: Repository not found.')
 sys.exit(subprocess.call(['git', verb.removeprefix('git-'), os.environ['FAKE_SSH_REPO']]))
 '''
 

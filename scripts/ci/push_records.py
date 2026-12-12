@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # GitHub's SSH host keys from GET https://api.github.com/meta, never ssh-keyscan.
@@ -17,6 +19,11 @@ HOST_KEYS = (
     'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=',
 )
 MESSAGE = 'ci: tighten comment-ratchet records'
+# Verdicts git exits 128 for, as it does for a lost connection. GitHub at times gives
+# a valid key `Permission denied (publickey)`, so that is retried.
+ANSWERED = re.compile(r"^ERROR: |Host key verification failed|couldn't find remote ref", re.MULTILINE)
+SERVER_FAULT = re.compile(r'\[remote rejected\].*\((?:failure|Internal Server Error)\)')
+RETRY_SECONDS = 300
 BOT = {f'GIT_{role}_{field}': value for role in ('AUTHOR', 'COMMITTER')
        for field, value in (('NAME', 'github-actions[bot]'),
                             ('EMAIL', '41898282+github-actions[bot]@users.noreply.github.com'))}
@@ -26,6 +33,22 @@ def git(root: Path, *args: str, env: dict[str, str] | None = None,
         check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True,
                           check=check, timeout=120, env=env)
+
+
+def remote_git(root: Path, *args: str, env: dict[str, str], deadline: float) -> subprocess.CompletedProcess:
+    """git, run again after a doubling pause until the deadline while a transient fault fails it."""
+    pause = 1
+    while True:
+        try:
+            done = git(root, *args, env=env, check=False)
+        except subprocess.TimeoutExpired as error:
+            done = subprocess.CompletedProcess(error.cmd, 128, '', f'git {args[0]} timed out after {error.timeout} s')
+        transient = (done.returncode == 128 and not ANSWERED.search(done.stderr)) or SERVER_FAULT.search(done.stderr)
+        if not transient or time.monotonic() + pause > deadline:
+            return done
+        print(f'git {args[0]} failed, retrying in {pause}s: {done.stderr.strip()}', file=sys.stderr)
+        time.sleep(pause)
+        pause *= 2
 
 
 def records_commit(root: Path, sha: str, records: str) -> str:
@@ -43,7 +66,7 @@ def records_commit(root: Path, sha: str, records: str) -> str:
 
 
 def branch_tip(root: Path, probe: Path, remote: str, branch: str, sha: str,
-               env: dict[str, str]) -> tuple[str, bool]:
+               env: dict[str, str], deadline: float) -> tuple[str, bool]:
     """The branch's tip and whether it contains sha, read through a scratch repository
     that borrows the workspace's objects, so the fetch adds none to the workspace."""
     def path(name: str) -> Path:
@@ -57,7 +80,8 @@ def branch_tip(root: Path, probe: Path, remote: str, branch: str, sha: str,
     # history; it changes only the transfer, so no test fails without it.
     git(probe, 'update-ref', 'refs/heads/github-sha', sha)
     # A detached maintenance process can still be writing when the probe is removed.
-    git(probe, 'fetch', '--no-auto-maintenance', '-q', remote, f'refs/heads/{branch}', env=env)
+    remote_git(probe, 'fetch', '--no-auto-maintenance', '-q', remote, f'refs/heads/{branch}',
+               env=env, deadline=deadline).check_returncode()
     tip = git(probe, 'rev-parse', 'FETCH_HEAD').stdout.strip()
     ancestry = git(probe, 'merge-base', '--is-ancestor', sha, tip, check=False)
     if ancestry.returncode > 1:
@@ -92,13 +116,14 @@ def main() -> int:
         ssh = {**os.environ, 'GIT_SSH_COMMAND': shlex.join([
             'ssh', '-i', str(identity), '-o', 'IdentitiesOnly=yes',
             '-o', f'UserKnownHostsFile={hosts}', '-o', 'StrictHostKeyChecking=yes'])}
-        pushed = git(root, 'push', remote, f'{commit}:refs/heads/{branch}', env=ssh, check=False)
+        deadline = time.monotonic() + RETRY_SECONDS
+        pushed = remote_git(root, 'push', remote, f'{commit}:refs/heads/{branch}', env=ssh, deadline=deadline)
         if pushed.returncode == 0:
             print(f'pushed {commit}, the tightened {records}, to {branch}')
             return 0
         refusal = pushed.stderr.strip()
         try:
-            tip, contained = branch_tip(root, scratch / 'probe', remote, branch, sha, ssh)
+            tip, contained = branch_tip(root, scratch / 'probe', remote, branch, sha, ssh, deadline)
         except (OSError, subprocess.SubprocessError) as error:
             read_error = (error.stderr if isinstance(error, subprocess.CalledProcessError)
                           else str(error)).strip()

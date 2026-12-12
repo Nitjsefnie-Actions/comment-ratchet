@@ -59,6 +59,7 @@ tests/*
 !tests/test_merge_repair.py
 !tests/test_install_block.py
 !tests/test_push_records.py
+!tests/test_push_retry.py
 !tests/run.sh
 !.github/comment-share.json
 !.github/size-baseline.json
