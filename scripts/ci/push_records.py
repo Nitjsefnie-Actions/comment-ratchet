@@ -56,7 +56,8 @@ def branch_tip(root: Path, probe: Path, remote: str, branch: str, sha: str,
     # A ref at sha lets the fetch negotiate from it rather than take the tip's whole
     # history; it changes only the transfer, so no test fails without it.
     git(probe, 'update-ref', 'refs/heads/github-sha', sha)
-    git(probe, 'fetch', '-q', remote, f'refs/heads/{branch}', env=env)
+    # A detached maintenance process can still be writing when the probe is removed.
+    git(probe, 'fetch', '--no-auto-maintenance', '-q', remote, f'refs/heads/{branch}', env=env)
     tip = git(probe, 'rev-parse', 'FETCH_HEAD').stdout.strip()
     ancestry = git(probe, 'merge-base', '--is-ancestor', sha, tip, check=False)
     if ancestry.returncode > 1:
@@ -82,8 +83,8 @@ def main() -> int:
         print(f'comment-ratchet push failed: {error}', file=sys.stderr)
         return 1
     scratch = Path(tempfile.mkdtemp(dir=os.environ.get('RUNNER_TEMP')))
+    identity, hosts = scratch / 'key', scratch / 'known_hosts'
     try:
-        identity, hosts = scratch / 'key', scratch / 'known_hosts'
         with os.fdopen(os.open(identity, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as handle:
             handle.write(key.strip() + '\n')
         hosts.write_text(''.join(f'github.com {host}\n' for host in HOST_KEYS))
@@ -105,7 +106,12 @@ def main() -> int:
                   f'{read_error}', file=sys.stderr)
             return 1
     finally:
-        shutil.rmtree(scratch)
+        # Remove the key before touching the probe. Cleanup must preserve the push verdict.
+        try:
+            identity.unlink(missing_ok=True)
+            shutil.rmtree(scratch)
+        except OSError:
+            shutil.rmtree(scratch, ignore_errors=True)
     if not contained:
         print(f'comment-ratchet push refused: {refusal}; {branch} is at {tip}, '
               f'which does not contain {sha}', file=sys.stderr)
