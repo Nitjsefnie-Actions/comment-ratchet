@@ -104,6 +104,25 @@ def test_comment_share_commits_its_records_only_on_a_main_push(event, ref_type, 
     env = {**action['env'], **push['env']}
     assert [evaluate(env[f'COMMENT_RATCHET_{name}'], github) for name in ('MODE', 'BASE_REF', 'REQUIRE_TIGHT', 'PUSH_KEY')] == [mode, base or 'a1', require_tight, key]
 
+@pytest.mark.parametrize('name', ['action.yml', '.github/workflows/tests.yml'])
+def test_a_failed_toolchain_install_is_run_again(tmp_path, name):
+    document = workflow(ROOT / name)
+    job = document['runs'] if name == 'action.yml' else document['jobs']['comment-share']
+    script = next(step['run'] for step in job['steps'] if step.get('id') == 'ratchet')
+    # The fake stands in for python3, npm and the venv's python; its first pip install fails.
+    for fake in ('python3', 'npm'):
+        (tmp_path / fake).write_text('''#!/bin/bash
+echo "$*" >> "$FAKE_LOG"
+case "$*" in
+  *"-m venv"*) mkdir "${@: -1}/bin"; cp "$0" "${@: -1}/bin/python" ;;
+  *"pip install"*) (( $(grep -c "pip install" "$FAKE_LOG") > 1 )) ;;
+esac
+''')
+        (tmp_path / fake).chmod(0o755)
+    result = shell(script, ROOT, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', FAKE_LOG=tmp_path / 'log', RUNNER_TEMP=tmp_path, GITHUB_ACTION_PATH=ROOT)
+    ran = (tmp_path / 'log').read_text().splitlines()
+    assert result.returncode == 0 and ran[2] == ran[3] and 'pip install' in ran[2] and ran[5].endswith('run.py')
+
 @pytest.mark.parametrize('key_set,want', [('true', 0), ('false', 1), ('', 1)])
 def test_a_keyless_main_push_fails_before_the_action_runs(tmp_path, key_set, want):
     guard = workflow('tests.yml')['jobs']['comment-share']['steps'][1]

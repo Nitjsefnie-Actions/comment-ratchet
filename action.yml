@@ -54,7 +54,9 @@ runs:
         python3 -I "$GITHUB_ACTION_PATH/run.py" --validate-only
         runtime_dir="$(mktemp -d "$RUNNER_TEMP/comment-ratchet.XXXXXX")"
         python3 -I -m venv "$runtime_dir"
-        "$runtime_dir/bin/python" -I -m pip install --require-hashes --only-binary=:all: -r "$GITHUB_ACTION_PATH/requirements.txt"
+        # pip itself retries only some network errors; retry.sh reruns any failed install, starting no try after 300 s.
+        bash "$GITHUB_ACTION_PATH/.github/scripts/retry.sh" \
+          "$runtime_dir/bin/python" -I -m pip install --require-hashes --only-binary=:all: -r "$GITHUB_ACTION_PATH/requirements.txt"
         npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund
         "$runtime_dir/bin/python" -I "$GITHUB_ACTION_PATH/run.py"
     - name: Push the tightened records

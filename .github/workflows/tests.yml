@@ -159,7 +159,7 @@ jobs:
           python3 -I run.py --validate-only
           runtime_dir="$(mktemp -d "$RUNNER_TEMP/comment-ratchet.XXXXXX")"
           python3 -I -m venv "$runtime_dir"
-          "$runtime_dir/bin/python" -I -m pip install --require-hashes --only-binary=:all: -r requirements.txt
+          .github/scripts/retry.sh "$runtime_dir/bin/python" -I -m pip install --require-hashes --only-binary=:all: -r requirements.txt
           npm ci --ignore-scripts --no-audit --no-fund
           "$runtime_dir/bin/python" -I run.py
       - name: Push the tightened records
