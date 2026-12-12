@@ -7,7 +7,6 @@ import pytest
 
 from tests.test_ci_comment_baseline import cli, commit, git, policy, repo, write_records  # pylint: disable=unused-import
 
-
 @pytest.mark.parametrize('comments,code,want', [(45, 175, 1), (40, 170, 0), (41, 164, 0)])
 def test_default_branch_code_growth_sets_pr_limit(repo, comments, code, want):
     source = repo / 'x.py'
@@ -29,7 +28,6 @@ def test_default_branch_code_growth_sets_pr_limit(repo, comments, code, want):
     assert result.returncode == want, result.stderr
     if want:
         assert 'x.py: (45, 220) exceeds [40, 200]' in result.stderr
-
 
 def test_head_below_recorded_comments_carries_the_lowered_record(repo):
     source = repo / 'x.py'
@@ -80,7 +78,6 @@ def test_empty_base_has_zero_share_limit(repo, source, line):
     assert result.returncode == 1, result.stderr
     assert line in result.stderr
 
-
 def test_graduated_head_below_target_requires_the_record_drop(repo):
     (repo / 'x.py').write_text(' \t\n')
     write_records(repo, {'x.py': [40, 100]})
@@ -92,7 +89,6 @@ def test_graduated_head_below_target_requires_the_record_drop(repo):
     commit(repo, 'carry the graduation')
     assert cli(repo, '--base-ref', base).returncode == 0
 
-
 def test_existing_base_records_bind_even_when_head_is_looser(repo):
     write_records(repo, {'x.py': [2, 6]})
     base = commit(repo, 'base policy')
@@ -101,7 +97,6 @@ def test_existing_base_records_bind_even_when_head_is_looser(repo):
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 1
     assert '~ x.py: required [2, 6], recorded [6, 6]' in result.stderr
-
 
 def test_head_records_deleted_or_invalid_cannot_dodge_the_required_map(repo):
     target = write_records(repo, {'x.py': [3, 6]})
@@ -119,7 +114,6 @@ def test_head_records_deleted_or_invalid_cannot_dodge_the_required_map(repo):
 
 
 DELETED = '.github/comment-share.json: deleted by this pull request'
-
 
 def test_deleting_the_records_file_fails_when_nothing_is_required(repo):
     # x.py (3, 6) is an untouched unrecorded skew: its entry is optional.
@@ -140,7 +134,6 @@ def test_deleting_the_records_file_fails_when_nothing_is_required(repo):
     assert kept.returncode == 0, kept.stderr
     assert DELETED not in kept.stderr
 
-
 def test_trimming_every_recorded_file_cannot_delete_the_records(repo):
     names = ('x.py', 'new.py')
     for name in names:
@@ -158,7 +151,6 @@ def test_trimming_every_recorded_file_cannot_delete_the_records(repo):
     commit(repo, 'carry both graduations in an empty records file')
     assert cli(repo, '--base-ref', base).returncode == 0
 
-
 def branch_before_adoption(repo):
     git(repo, 'branch', 'pr')
     write_records(repo, {'x.py': [3, 6]})
@@ -168,13 +160,11 @@ def branch_before_adoption(repo):
     commit(repo, 'pr branched before adoption')
     return base
 
-
 def test_a_branch_from_before_adoption_need_not_carry_the_records(repo):
     base = branch_before_adoption(repo)
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 0, result.stderr
     assert DELETED not in result.stderr
-
 
 def test_all_offending_files_are_named_with_numbers(repo):
     write_records(repo, {'x.py': [2, 6]})
@@ -190,7 +180,6 @@ def test_all_offending_files_are_named_with_numbers(repo):
     assert 'new.sh: (4, 4) exceeds the target (15, 100)' in result.stderr
     assert 'never record it' in result.stderr
     assert '+ new.sh' not in result.stderr
-
 
 def test_changed_unrecorded_above_target_fails_until_trimmed(repo):
     write_records(repo, {'x.py': [3, 6]})
@@ -219,7 +208,6 @@ def test_changed_unrecorded_above_target_fails_until_trimmed(repo):
     commit(repo, 'pr trims the file below the target')
     assert cli(repo, '--base-ref', base).returncode == 0
 
-
 def test_changed_recorded_file_dropping_its_entry_fails(repo):
     # A pull request that grows a recorded file still above target and
     # drops its entry fails naming the required pair: the branch-point
@@ -235,7 +223,6 @@ def test_changed_recorded_file_dropping_its_entry_fails(repo):
     assert result.returncode == 1
     assert '+ x.py: required [40, 100]' in result.stderr
 
-
 def test_deleted_records_file_cannot_drop_a_changed_entry(repo):
     # Deleting the records file wholesale does not admit the drop either.
     source = repo / 'x.py'
@@ -249,7 +236,6 @@ def test_deleted_records_file_cannot_drop_a_changed_entry(repo):
     assert result.returncode == 1
     assert '+ x.py: required [40, 100]' in result.stderr
 
-
 def test_deleting_an_empty_records_file_fails(repo):
     target = write_records(repo, {})
     base = commit(repo, 'adopt an empty records file')
@@ -259,7 +245,6 @@ def test_deleting_an_empty_records_file_fails(repo):
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 1
     assert DELETED in result.stderr
-
 
 def test_a_second_merge_base_holding_the_records_binds_the_deletion(repo):
     git(repo, 'branch', '-M', 'main')
@@ -280,7 +265,6 @@ def test_a_second_merge_base_holding_the_records_binds_the_deletion(repo):
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 1
     assert DELETED in result.stderr
-
 
 def test_a_merge_that_keeps_readopted_records_passes(repo):
     (repo / 'x.py').write_text('x = 1\n')
@@ -306,7 +290,6 @@ def test_a_merge_that_keeps_readopted_records_passes(repo):
     assert result.returncode == 0, result.stderr
     assert DELETED not in result.stderr
 
-
 @pytest.mark.parametrize('status,keep_tree', [(128, True), (129, False)])
 def test_a_failed_merge_tree_fails_closed(repo, monkeypatch, capsys, status, keep_tree):
     base = branch_before_adoption(repo)
@@ -323,7 +306,6 @@ def test_a_failed_merge_tree_fails_closed(repo, monkeypatch, capsys, status, kee
     assert policy().main(['--root', str(repo), '--base-ref', base]) == 1
     assert 'cannot merge HEAD into input base-ref: merge failed' in capsys.readouterr().err
 
-
 def test_a_head_holding_the_records_skips_the_merge(repo, monkeypatch):
     write_records(repo, {})
     base = commit(repo, 'adopt an empty records file')
@@ -337,7 +319,6 @@ def test_a_head_holding_the_records_skips_the_merge(repo, monkeypatch):
 
     monkeypatch.setattr(policy(), 'git', no_merge)
     assert policy().run(repo, '.github/comment-share.json', 'check', 15, base) == 0
-
 
 def test_a_conflicted_deletion_passes_until_resolved(repo):
     target = write_records(repo, {'x.py': [3, 6]})
@@ -360,7 +341,6 @@ def test_a_conflicted_deletion_passes_until_resolved(repo):
     result = cli(repo, '--base-ref', base)
     assert result.returncode == 1
     assert DELETED in result.stderr
-
 
 @pytest.mark.parametrize('head_source,head_records,want,message', [('#' + 'c' * 37 + '\n' + 'x' * 60 + '\n', {'x.py': [40, 100]}, 0,
      '::notice::x.py: recorded [40, 100], tighten writes [38, 98]'),

@@ -11,16 +11,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 LEGS = ('plan', 'test', 'report', 'shellcheck', 'comment-share', 'codeql', 'secrets', 'audit')
 
-
 def fold(results):
     return subprocess.run([sys.executable, str(ROOT / 'scripts/ci/aggregate_gate.py')],
                           env=dict(os.environ, COMMENT_RATCHET_NEEDS_JSON=json.dumps(results)), capture_output=True, text=True, check=False)
 
-
 def test_aggregate_all_success():
     result = fold({name: {'result': 'success'} for name in LEGS})
     assert result.returncode == 0, result.stderr
-
 
 @pytest.mark.parametrize('leg', LEGS)
 @pytest.mark.parametrize('state', ['failure', 'cancelled', 'skipped', 'missing'])
@@ -34,23 +31,19 @@ def test_aggregate_fails_closed(leg, state):
     assert result.returncode == 1
     assert leg in result.stderr
 
-
 @pytest.mark.parametrize('payload', ['null', '[]', '{}', 'not json'])
 def test_aggregate_bad_payload_fails(payload):
     result = subprocess.run([sys.executable, str(ROOT / 'scripts/ci/aggregate_gate.py')],
                             env=dict(os.environ, COMMENT_RATCHET_NEEDS_JSON=payload), capture_output=True, text=True, check=False)
     assert result.returncode == 1
 
-
 def workflow(name):
     from ruamel.yaml import YAML
     return YAML(typ='base', pure=True).load(ROOT / '.github/workflows' / name)
 
-
 def shell(script, directory, **env):
     return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=directory,
                           env=dict(os.environ, **{key: str(value) for key, value in env.items()}), capture_output=True, text=True)
-
 
 def test_actionlint_is_a_standalone_required_check():
     lint = workflow('actionlint.yml')
@@ -67,7 +60,6 @@ def test_actionlint_is_a_standalone_required_check():
     for caller in tests.values():
         assert Path(caller.get('uses', '').split('@', 1)[0]).name != 'actionlint.yml'
     assert set(tests['aggregate']['needs']) == set(LEGS)
-
 
 @pytest.mark.parametrize('case,want', [('legacy', 0), ('legacy-invalid', 1), ('prefixed', 0),
     ('prefixed-invalid', 1), ('prefixed-empty', 1), ('unset', 1),])
@@ -89,7 +81,6 @@ def test_aggregate_environment_fallback_and_precedence(monkeypatch, case, want):
         assert 'CI aggregate failed:' in result.stderr
     if case == 'unset':
         assert "'NEEDS_JSON'" in result.stderr
-
 
 @pytest.mark.parametrize('event,ref_type,ref_name,environment,mode,require_tight,key', [
     ('pull_request', 'branch', '1/merge', '', 'check', 'false', ''), ('push', 'branch', 'main', 'main-push', 'tighten', 'true', 'deploy-key'),
@@ -113,14 +104,12 @@ def test_comment_share_commits_its_records_only_on_a_main_push(event, ref_type, 
     env = {**action['env'], **push['env']}
     assert [evaluate(env[f'COMMENT_RATCHET_{name}'], github) for name in ('MODE', 'BASE_REF', 'REQUIRE_TIGHT', 'PUSH_KEY')] == [mode, base or 'a1', require_tight, key]
 
-
 @pytest.mark.parametrize('key_set,want', [('true', 0), ('false', 1), ('', 1)])
 def test_a_keyless_main_push_fails_before_the_action_runs(tmp_path, key_set, want):
     guard = workflow('tests.yml')['jobs']['comment-share']['steps'][1]
     result = shell(guard['run'], tmp_path, COMMENT_RATCHET_PUSH_KEY_SET=key_set)
     assert result.returncode == want, result.stdout + result.stderr
     assert ('MASTER_PUSH_DEPLOY_KEY reads empty' in result.stdout) is bool(want)
-
 
 def test_a_main_push_run_cancels_no_job_of_an_earlier_main_push_run():
     import re

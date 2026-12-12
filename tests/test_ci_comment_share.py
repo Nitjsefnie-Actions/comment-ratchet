@@ -102,7 +102,6 @@ CASES = [('py_hash', 'py', 'x = "# code" # hi\n', (3, 12)),
     ('shell_multiline', 'sh', 'echo "first\n# inside" # out\n# end\n', (8, 26)),
 ]
 
-
 @pytest.mark.parametrize("case,suffix,source,want", CASES, ids=[c[0] for c in CASES])
 def test_counts(case: str, suffix: str, source: str, want: tuple[int, int], tmp_path: Path) -> None:
     if suffix in ("js", "jsx", "mjs", "cjs") and not (ESPREE / "espree" / "package.json").is_file():
@@ -116,7 +115,6 @@ def test_counts(case: str, suffix: str, source: str, want: tuple[int, int], tmp_
 
 JS_PARSE_CASES = [('module', '// é😀\nexport const x = "//"; /* c */\n', (13, 31)), ('script', '// c\nwith (x) { f(); } /* d */\n', (8, 21)),
     ('commonjs', '// c\nwith (x) { return f(); } /* d */\n', (8, 27)), ('async_body', '// c\nreturn await f(); /* d */\n', (8, 23)),]
-
 
 @pytest.mark.parametrize('suffix', ['js', 'cjs', 'jsx'])
 @pytest.mark.parametrize('case,source,want', JS_PARSE_CASES, ids=[c[0] for c in JS_PARSE_CASES])
@@ -134,7 +132,6 @@ def test_javascript_parse_forms_counts_and_cli(case, source, want, suffix, tmp_p
     assert not result.stderr
     assert f'{name}\t{want[0]}\t{want[1]}\t' in result.stdout
 
-
 @pytest.mark.parametrize('name,source', [('bad.js', 'const = 1;'), ('bad.cjs', 'const = 1;'), ('bad.jsx', 'const = 1;'),
     ('return.mjs', '// c\nreturn f();\n'), ('async_body.mjs', '// c\nreturn await f();\n'), ('script.mjs', '// c\nwith (x) { f(); }\n'),])
 def test_javascript_invalid_forms_fail_cli(name, source, tmp_path):
@@ -148,7 +145,6 @@ def test_javascript_invalid_forms_fail_cli(name, source, tmp_path):
     assert result.returncode == 1
     assert name in result.stderr
     assert not result.stdout
-
 
 def test_tracked_universe_and_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
@@ -204,7 +200,6 @@ OPEN_SOURCES = [("open.sh", source) for source in OPEN_SCOPES] + [
     ("open.yaml", "run: |\n" + "".join("  " + line for line in source.splitlines(keepends=True)) + "next: 1 # real\n") for source in OPEN_SCOPES
 ]
 
-
 @pytest.mark.parametrize("name,source", [("bad.py", "def (\n"), ("bad.py", "x = '\n"), ("bad.js", "const = 1;"), ("bad.jsx", "<div>"),
     ("bad.sh", "cat <<EOF\n# body\n"),
 ] + OPEN_SOURCES + REFUSED_SOURCES)
@@ -216,7 +211,6 @@ def test_unmeasurable_is_an_error(name: str, source: str, tmp_path: Path) -> Non
     assert language is not None
     with pytest.raises(counter.MeasurementError, match=name):
         counter.measure_files(tmp_path, {name: language})
-
 
 @pytest.mark.parametrize("dependency", ["node", "espree"])
 def test_missing_dependency_fails_cli(dependency: str, tmp_path: Path) -> None:
@@ -235,7 +229,6 @@ def test_missing_dependency_fails_cli(dependency: str, tmp_path: Path) -> None:
     assert dependency in result.stderr.lower()
     assert not result.stdout
 
-
 @pytest.mark.parametrize("name,source", OPEN_SOURCES + REFUSED_SOURCES)
 def test_unfinished_scopes_cli(name: str, source: str, tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
@@ -246,7 +239,6 @@ def test_unfinished_scopes_cli(name: str, source: str, tmp_path: Path) -> None:
     assert result.returncode != 0
     assert name in result.stderr
     assert not result.stdout
-
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='POSIX bash runtime evidence; Windows uses the WSL stub')
 @pytest.mark.parametrize('source,stdout,comments', [('# first\\\nprintf second\n', 'second', 7),
@@ -259,13 +251,11 @@ def test_shell_comments_match_execution(source, stdout, comments):
     assert not result.stderr
     assert counter.quoted_comments(source, shell=True) == comments
 
-
 def test_unresolved_node_names_missing_executable(tmp_path: Path, monkeypatch):
     (tmp_path / 'a.js').write_text('// hi\n', encoding='utf-8')
     monkeypatch.setattr(shutil, 'which', lambda _executable: None)
     with pytest.raises(counter.MeasurementError, match='node'):
         counter.javascript_comments(tmp_path, ['a.js'])
-
 
 @pytest.mark.parametrize('name', ['bad.py', 'bad.js', 'bad.yaml', 'bad.sh', 'shell', 'bad.ts', 'bad.tsx', 'bad.mts', 'bad.cts', 'bad.sql'])
 def test_unreadable_tracked_source_names_file(tmp_path, name):
@@ -278,14 +268,12 @@ def test_unreadable_tracked_source_names_file(tmp_path, name):
     assert result.returncode == 1
     assert name in result.stderr
 
-
 @pytest.mark.parametrize('suffix', ['py', 'js', 'yaml', 'sh'])
 def test_invalid_utf8_names_file(tmp_path, suffix):
     name = f'bad.{suffix}'
     (tmp_path / name).write_bytes(b'# \xff\n')
     with pytest.raises(counter.MeasurementError, match=name):
         counter.measure_files(tmp_path, {name: counter.language_for(tmp_path / name)})
-
 
 def test_js_token_helper_preserves_semantic_line_breaks(tmp_path):
     helper = ROOT / 'scripts/ci/js_comment_tokens.mjs'
@@ -310,7 +298,6 @@ TS_CASES = [('line', '// c\nlet x=1;\n', (3, 10)), ('block', '/* c */let x=1;\n'
     ('utf8', '// é😀\nlet x="ø";\n', (8, 18)), ('unicode_space', '// a\u0085b\u2003c\nlet x=1;\n', (5, 12)), ('empty', '', (0, 0)),
     ('whitespace', ' \t\n\u2003', (0, 0)),]
 
-
 @pytest.mark.parametrize('suffix', ['ts', 'tsx', 'mts', 'cts'])
 @pytest.mark.parametrize('case,source,want', TS_CASES, ids=[c[0] for c in TS_CASES])
 def test_typescript_counts(suffix, case, source, want, tmp_path):
@@ -328,7 +315,6 @@ TSX_CASES = [('line_text', 'const x=<div>// text</div>;', (0, 25)), ('block_text
     ('attribute', 'const x=<div title="// /*"/>; // c\n', (3, 29)),
     ('fragment', 'const x=<>// text{/* c */}<b>/*text*/</b></>; // d\n', (8, 44)),
     ('white_text', 'const x=<div> \n <b/> \t </div>; // c\n', (3, 26)),]
-
 
 @pytest.mark.parametrize('suffix', ['ts', 'tsx', 'mts', 'cts'])
 @pytest.mark.parametrize('case,source,want', TSX_CASES, ids=[c[0] for c in TSX_CASES])
@@ -359,7 +345,6 @@ SQL_CASES = [('line', '-- c\nselect 1;\n', (3, 11)), ('cr_line', '-- c\rselect 1
     ('utf8', '-- é😀\nselect 1;\n', (8, 16)), ('unicode_space', '-- a\u0085b\u2003c\nselect 1;\n', (5, 13)), ('empty', '', (0, 0)),
     ('whitespace', ' \t\n\u2003', (0, 0)),]
 
-
 @pytest.mark.parametrize('case,source,want', SQL_CASES, ids=[c[0] for c in SQL_CASES])
 def test_sql_counts(case, source, want, tmp_path):
     path = tmp_path / 'sample.sql'
@@ -388,7 +373,6 @@ SQL_CONTINUATION_CASES = [('line_text', "SELECT E'a'\n'\\'--inside' AS x; --real
     ('unicode_gap', "SELECT E'a'\u0085\n'\\'; --real\n", (6, 20)), ('identifier_quote', 'SELECT E\'a\'\n"x\\"; --real\n', (6, 21)),
     ('reset_after_string', "SELECT E'a'\n'b'; SELECT '\\'; --real\n", (6, 30)), ('eof_after_gap', "SELECT E'a'\n \t", (0, 10)),]
 
-
 @pytest.mark.parametrize('prefix', ['E', 'e'])
 @pytest.mark.parametrize('case,source,want', SQL_CONTINUATION_CASES, ids=[c[0] for c in SQL_CONTINUATION_CASES])
 def test_sql_escape_continuation_counts(prefix, case, source, want, tmp_path):
@@ -396,7 +380,6 @@ def test_sql_escape_continuation_counts(prefix, case, source, want, tmp_path):
     path = tmp_path / 'sample.sql'
     path.write_text(source, encoding='utf-8')
     assert counter.measure_files(tmp_path, {path.name: 'sql'}) == {path.name: want}
-
 
 @pytest.mark.parametrize('source,want', [("SELECT 'a'\n'\\'; --real\n", (6, 19)), ("SELECT 'a'\n'b''\\'; --real\n", (6, 22)),])
 def test_sql_plain_continuation_keeps_backslash_literal(source, want, tmp_path):
@@ -411,7 +394,6 @@ BAD_SQL = ["select 'open", 'select "open', 'select $$open', 'select $tag$open',
     "SELECT E'a'\n'\\'", "SELECT e'a'\n'\\'", "SELECT E'a'\n'\\'; --real\n", "SELECT e'a'\n'\\'; --real\n",
     "SELECT E'a' --gap\n'\\'", "SELECT e'a' --gap\n'\\'",]
 
-
 @pytest.mark.parametrize('name,source', [(f'bad.{ext}', source) for ext in ['ts', 'tsx', 'mts', 'cts'] for source in BAD_TS
 ] + [(f'bad.{ext}', 'const x=<div/>;') for ext in ['ts', 'mts', 'cts']] + [('bad.tsx', 'const x=<div>')] + [('bad.tsx', 'const x=<number>1;')]
   + [('bad.sql', source) for source in BAD_SQL])
@@ -424,7 +406,6 @@ def test_typescript_sql_failure_names_file(name, source, tmp_path):
     assert result.returncode == 1
     assert name in result.stderr
     assert not result.stdout
-
 
 def test_typescript_sql_report_reproduction(tmp_path):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
@@ -442,7 +423,6 @@ def test_typescript_sql_report_reproduction(tmp_path):
     for row in ['a.ts\t3\t18\t16.666667%', 'b.sql\t3\t11\t27.272727%', 'c.py\t2\t5\t40.000000%', 'types.d.ts\t6\t27\t22.222222%']:
         assert row in result.stdout
     assert 'untracked.' not in result.stdout
-
 
 @pytest.mark.parametrize('suffix', ['ts', 'tsx', 'mts', 'cts', 'sql'])
 def test_typescript_sql_invalid_utf8_names_file(suffix, tmp_path):

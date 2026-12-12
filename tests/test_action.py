@@ -16,7 +16,6 @@ BARE = {name: None for name in ('COMMENT_RATCHET_TARGET', 'COMMENT_RATCHET_RECOR
     'COMMENT_RATCHET_BASE_REF', 'COMMENT_RATCHET_DEFAULT_BRANCH', 'COMMENT_RATCHET_REQUIRE_TIGHT', 'COMMENT_RATCHET_PUSH_KEY_SET',
     'TARGET', 'RECORDS', 'MODE', 'BASE_REF', 'DEFAULT_BRANCH',)}
 
-
 def action(repo, **overrides):
     env = dict(os.environ, GITHUB_WORKSPACE=str(repo), GITHUB_EVENT_NAME='pull_request',
                COMMENT_RATCHET_DEFAULT_BRANCH='main', GITHUB_REF='refs/pull/1/merge',
@@ -25,7 +24,6 @@ def action(repo, **overrides):
     env.update(overrides)
     return subprocess.run([sys.executable, '-I', str(ROOT / 'run.py')], cwd=repo,
                           env={key: value for key, value in env.items() if value is not None}, capture_output=True, text=True, check=False)
-
 
 def metadata_env(repo, inputs=None):
     """Env block of the action's run step, derived from action.yml alone.
@@ -50,7 +48,6 @@ def metadata_env(repo, inputs=None):
         env[env_key] = str(value != '').lower() if presence else value
     return env
 
-
 @pytest.mark.parametrize('name,value', [('COMMENT_RATCHET_TARGET', '0'), ('COMMENT_RATCHET_TARGET', '-1'),
     ('COMMENT_RATCHET_TARGET', '15.5'), ('COMMENT_RATCHET_TARGET', 'abc'), ('COMMENT_RATCHET_TARGET', ''), ('COMMENT_RATCHET_TARGET', ' 15'),
     ('COMMENT_RATCHET_TARGET', '１５'), ('COMMENT_RATCHET_MODE', 'invalid'), ('COMMENT_RATCHET_MODE', ''), ('COMMENT_RATCHET_MODE', 'AUTO'),
@@ -63,7 +60,6 @@ def test_invalid_input_names_the_input(repo, name, value):
     assert result.returncode != 0
     assert name.removeprefix('COMMENT_RATCHET_').lower().replace('_', '-') in result.stderr
     assert not (repo / '.github/comment-share.json').exists()
-
 
 @pytest.mark.parametrize('event,ref,default,mode,want', [('pull_request', 'refs/pull/1/merge', 'main', 'auto', 0),
     ('push', 'refs/heads/main', 'main', 'auto', 0), ('push', 'refs/heads/master', 'master', 'auto', 0),
@@ -86,19 +82,16 @@ def test_mode_dispatch(repo, event, ref, default, mode, want):
     if want:
         assert 'mode' in result.stderr and event in result.stderr
 
-
 def test_forced_tighten_seeds_and_ignores_missing_check_revision(repo):
     result = action(repo, COMMENT_RATCHET_MODE='tighten', COMMENT_RATCHET_BASE_REF='')
     assert result.returncode == 0, result.stderr
     assert json.loads((repo / '.github/comment-share.json').read_text()) == {'x.py': [3, 6]}
-
 
 def test_input_text_never_executes(repo):
     result = action(repo, COMMENT_RATCHET_MODE='tighten', COMMENT_RATCHET_TARGET='$(touch owned)')
     assert result.returncode == 1
     assert 'target' in result.stderr
     assert not (repo / 'owned').exists()
-
 
 def test_consumer_code_is_not_imported_or_executed(repo):
     marker = repo / 'executed'
@@ -116,7 +109,6 @@ def test_consumer_code_is_not_imported_or_executed(repo):
     assert records['a.js'] == [4, 13]
     assert not marker.exists()
 
-
 def test_records_symlink_cannot_write_outside_checkout(repo, tmp_path):
     outside = tmp_path.parent / (tmp_path.name + '-outside.json')
     outside.write_text('{}\n')
@@ -125,20 +117,17 @@ def test_records_symlink_cannot_write_outside_checkout(repo, tmp_path):
     assert result.returncode == 1 and 'records' in result.stderr
     assert outside.read_text() == '{}\n'
 
-
 def test_custom_inputs_reach_policy(repo):
     result = action(repo, COMMENT_RATCHET_MODE='tighten', COMMENT_RATCHET_TARGET='50', COMMENT_RATCHET_RECORDS='custom.json')
     assert result.returncode == 0, result.stderr
     assert json.loads((repo / 'custom.json').read_bytes()) == {}
     assert not (repo / '.github/comment-share.json').exists()
 
-
 def test_bare_uses_defaults_from_metadata(repo):
     write_records(repo, {'x.py': [3, 6]})
     commit(repo, 'exact seed')
     result = action(repo, **{**BARE, **metadata_env(repo)})
     assert result.returncode == 0, result.stderr
-
 
 @pytest.mark.parametrize('inputs', [{'target': '0'}, {'mode': 'tighten', 'records': 'custom.json'},])
 def test_metadata_env_mapping_drives_the_action(repo, inputs):
@@ -154,7 +143,6 @@ def test_metadata_env_mapping_drives_the_action(repo, inputs):
         assert json.loads((repo / 'custom.json').read_bytes()) == {'x.py': [3, 6]}
         assert target.read_bytes() == before
 
-
 def test_typescript_uses_action_dependency_from_consumer_checkout(repo):
     marker = repo / 'executed'
     package = repo / 'node_modules' / 'typescript'
@@ -167,7 +155,6 @@ def test_typescript_uses_action_dependency_from_consumer_checkout(repo):
     assert result.returncode == 0, result.stderr
     assert json.loads((repo / '.github/comment-share.json').read_text())['a.ts'] == [3, 18]
     assert not marker.exists()
-
 
 @pytest.mark.parametrize('name,good,bad,message', [('TARGET', '15', '0', 'target'),
     ('RECORDS', '.github/comment-share.json', '../policy.json', 'records'), ('MODE', 'auto', 'invalid', 'mode'),
