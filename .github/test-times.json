@@ -83,7 +83,8 @@
       ],
       "tests/test_require_tight.py": [
         10.98,
-        16.2
+        16.2,
+        7.83
       ]
     }
   }
