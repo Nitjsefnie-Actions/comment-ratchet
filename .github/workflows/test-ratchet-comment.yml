@@ -27,7 +27,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
+      - uses: Nitjsefnie-Actions/test-ratchet/report@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
