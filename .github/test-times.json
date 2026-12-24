@@ -60,11 +60,13 @@
       ],
       "tests/test_ci_comment_baseline.py": [
         31.82,
-        45.76
+        45.76,
+        25.35
       ],
       "tests/test_ci_comment_share.py": [
         70.48,
-        105.4
+        105.4,
+        57.42
       ],
       "tests/test_install_block.py": [
         0.64
