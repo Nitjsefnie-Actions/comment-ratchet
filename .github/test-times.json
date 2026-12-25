@@ -56,7 +56,8 @@
       ],
       "tests/test_ci.py": [
         6.54,
-        9.4
+        9.4,
+        11.09
       ],
       "tests/test_ci_comment_baseline.py": [
         31.82,
@@ -81,7 +82,8 @@
         29.49
       ],
       "tests/test_push_retry.py": [
-        2.54
+        2.54,
+        4.07
       ],
       "tests/test_require_tight.py": [
         10.98,
