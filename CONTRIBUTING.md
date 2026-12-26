@@ -138,6 +138,26 @@ from `test-ratchet-comment.yml` once `tests` completes.
 - Test behavior rather than prose. Do not pin README wording. For a bug fix,
   first reproduce the failure with a test that fails before the fix.
 
+## CI conventions
+
+The aggregate in `tests.yml` calls the secrets and CodeQL workflows on
+pull requests and pushes to main. CodeQL also runs directly on other
+branch pushes to analyse those commits before merge. The scheduled
+scans revisit history and pick up new rules.
+
+The audit covers both the root requirements and the tool locks under
+`.github/workflows/`, where the pip-audit lock lives. It retries the whole
+install so a transient failure outside pip's own retry list, such as an
+HTTP 504, gets another attempt.
+
+The actionlint job uses the shared download and retry scripts for the
+tarball and the hash-locked tools. It checks the tarball's SHA-256 before
+extraction. Zizmor runs once so a finding fails the job immediately.
+
+The audit also checks the npm lock because the JavaScript and TypeScript
+parsers ship as npm dependencies. Dependabot groups npm version updates
+separately from security updates.
+
 ## Commit messages
 
 Use Conventional Commits with a required scope:
