@@ -41,6 +41,14 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      npm:
+        patterns:
+          - "*"
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
   - package-ecosystem: pip
     directory: /
     schedule:
