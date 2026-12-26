@@ -147,14 +147,17 @@ a group per ref so a new push cancels work on a superseded tip. Pull
 request and main analyses belong to the aggregate and use separate
 per-run groups. Scheduled scans revisit history and pick up new rules.
 
-The audit covers both the root requirements and the tool locks under
-`.github/workflows/`, where the pip-audit lock lives. It retries the whole
+The audit covers the requirements files at the root and under
+`.github/workflows/`. The pip-audit manifest pins the tool but lets its
+dependencies resolve afresh on each run. The job retries the whole
 install so a transient failure outside pip's own retry list, such as an
 HTTP 504, gets another attempt.
 
-The actionlint job uses the shared download and retry scripts for the
-tarball and the hash-locked tools. It checks the tarball's SHA-256 before
-extraction. A zizmor audit error (exit 1), such as a failed GitHub API
+The actionlint job keeps curl's timeouts in `download.sh`, checks the
+tarball's SHA-256 before extraction and uses the same install backoff
+as the tests via `retry.sh`. Its `requirements.txt` includes the root
+manifest so the composite wrapper reuses the action's ruamel.yaml pin.
+A zizmor audit error (exit 1), such as a failed GitHub API
 request, gets up to three attempts with waits of 15 and 30 seconds.
 Findings (exits 11–14) and other errors fail the check immediately.
 
