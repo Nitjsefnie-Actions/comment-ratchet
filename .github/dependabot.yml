@@ -60,6 +60,14 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     # The pinned pylint bounds astroid (<=4.5), isort (<10) and mccabe (<0.8):
     # skip the update types each bound can refuse; security updates still arrive.
     ignore:
@@ -80,3 +88,11 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
