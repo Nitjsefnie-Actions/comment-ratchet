@@ -142,8 +142,10 @@ from `test-ratchet-comment.yml` once `tests` completes.
 
 The aggregate in `tests.yml` calls the secrets and CodeQL workflows on
 pull requests and pushes to main. CodeQL also runs directly on other
-branch pushes to analyse those commits before merge. The scheduled
-scans revisit history and pick up new rules.
+branch pushes to analyse the branch tip before merge. Direct runs share
+a group per ref so a new push cancels work on a superseded tip. Pull
+request and main analyses belong to the aggregate and use separate
+per-run groups. Scheduled scans revisit history and pick up new rules.
 
 The audit covers both the root requirements and the tool locks under
 `.github/workflows/`, where the pip-audit lock lives. It retries the whole
@@ -152,7 +154,9 @@ HTTP 504, gets another attempt.
 
 The actionlint job uses the shared download and retry scripts for the
 tarball and the hash-locked tools. It checks the tarball's SHA-256 before
-extraction. Zizmor runs once so a finding fails the job immediately.
+extraction. A zizmor audit error (exit 1), such as a failed GitHub API
+request, gets up to three attempts with waits of 15 and 30 seconds.
+Findings (exits 11–14) and other errors fail the check immediately.
 
 The audit also checks the npm lock because the JavaScript and TypeScript
 parsers ship as npm dependencies. Dependabot groups npm version updates
