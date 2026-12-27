@@ -1,6 +1,8 @@
 *
 !.gitignore
 !LICENSE
+!LICENSES/
+!LICENSES/MIT.txt
 !README.md
 !CODE_OF_CONDUCT.md
 !.github/
