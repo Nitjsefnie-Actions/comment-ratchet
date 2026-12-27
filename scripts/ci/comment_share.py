@@ -41,7 +41,7 @@ SUFFIXES = {'.py': 'python', '.js': 'javascript', '.jsx': 'javascript',
             '.mjs': 'javascript', '.cjs': 'javascript', '.yaml': 'yaml',
             '.yml': 'yaml', '.sh': 'shell', '.ts': 'typescript',
             '.tsx': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
-            '.sql': 'sql'}
+            '.sql': 'sql', '.rs': 'rust'}
 SHELLS = {'sh', 'bash', 'dash', 'ash', 'ksh', 'mksh', 'zsh'}
 BOUNDARY = ' \t\n;&|()<>'
 HEREDOC = re.compile(r'<<(-?)[ \t]*((?:[^\s<>|;&()\\\'"`]|\\.|\'[^\']*\'|"[^"]*")+)')
@@ -415,47 +415,38 @@ def quoted_comments(text: str, shell: bool = False) -> int:
     return count
 
 
-def javascript_comments(root: Path, paths: list[str]) -> dict[str, int]:
+def node_comments(root: Path, paths: list[str], language: str) -> dict[str, int]:
     if not paths:
         return {}
     node = shutil.which('node')
     if node is None:
         raise MeasurementError('node executable not found')
-    espree_dir = os.environ.get('COMMENT_RATCHET_ESPREE_DIR') or str(ROOT / 'node_modules')
-    helper = Path(__file__).with_name('js_comment_ranges.mjs')
+    name, parser = {'javascript': ('js_comment_ranges.mjs', 'espree'),
+                    'typescript': ('ts_comment_ranges.mjs', 'typescript')}[language]
+    command = [node, str(Path(__file__).with_name(name))]
+    if parser == 'espree':
+        espree_dir = os.environ.get('COMMENT_RATCHET_ESPREE_DIR') or str(ROOT / 'node_modules')
+        command.append(str(Path(espree_dir).resolve()))
     try:
-        result = subprocess.run(
-            [node, str(helper), str(Path(espree_dir).resolve())],
-            input=json.dumps([str(root / rel) for rel in paths]),
-            capture_output=True, text=True, check=True, timeout=60)
+        result = subprocess.run(command, input=json.dumps([str(root / rel) for rel in paths]),
+                                capture_output=True, text=True, check=True, timeout=60)
     except subprocess.CalledProcessError as error:
         raise MeasurementError(error.stderr.strip()) from error
     except (OSError, subprocess.SubprocessError) as error:
-        raise MeasurementError(f'node/espree measurement failed: {error}') from error
+        raise MeasurementError(f'node/{parser} measurement failed: {error}') from error
     comments = json.loads(result.stdout)
     return {rel: sum(non_whitespace_bytes(comment) for comment in groups)
             for rel, groups in zip(paths, comments, strict=True)}
 
 
-def typescript_comments(root: Path, paths: list[str]) -> dict[str, int]:
-    if not paths:
-        return {}
-    node = shutil.which('node')
-    if node is None:
-        raise MeasurementError('node executable not found')
-    helper = Path(__file__).with_name('ts_comment_ranges.mjs')
-    try:
-        result = subprocess.run(
-            [node, str(helper)],
-            input=json.dumps([str(root / rel) for rel in paths]),
-            capture_output=True, text=True, check=True, timeout=60)
-    except subprocess.CalledProcessError as error:
-        raise MeasurementError(error.stderr.strip()) from error
-    except (OSError, subprocess.SubprocessError) as error:
-        raise MeasurementError(f'node/typescript measurement failed: {error}') from error
-    comments = json.loads(result.stdout)
-    return {rel: sum(non_whitespace_bytes(comment) for comment in groups)
-            for rel, groups in zip(paths, comments, strict=True)}
+def block_comment_end(text: str, start: int) -> int:
+    """Return the end of the nested /* */ comment opening at start."""
+    depth = 0
+    for mark in re.compile(r'/\*|\*/').finditer(text, start):
+        depth += 1 if mark[0] == '/*' else -1
+        if not depth:
+            return mark.end()
+    raise MeasurementError('unterminated block comment')
 
 
 SQL_IDENTIFIER = re.compile(r'(?:[A-Za-z_]|[^\x00-\x7f])(?:[A-Za-z_0-9$]|[^\x00-\x7f])*')
@@ -498,19 +489,7 @@ def sql_comments(text: str) -> int:
             index += match.end()
             count += non_whitespace_bytes(text[start:index])
         elif text.startswith('/*', index):
-            depth = 1
-            index += 2
-            while index < len(text) and depth:
-                if text.startswith('/*', index):
-                    depth += 1
-                    index += 2
-                elif text.startswith('*/', index):
-                    depth -= 1
-                    index += 2
-                else:
-                    index += 1
-            if depth:
-                raise MeasurementError('unterminated SQL block comment')
+            index = block_comment_end(text, index)
             count += non_whitespace_bytes(text[start:index])
         elif text[index:index + 2] in ("E'", "e'"):
             escape_string = True
@@ -531,6 +510,27 @@ def sql_comments(text: str) -> int:
     return count
 
 
+# Words match whole, so neither a name's final r nor r#name opens a raw string.
+RUST_TOKEN = re.compile(r'''
+    (?P<line>//[^\n]*|(?:\A|(?<=\A\ufeff))\#!(?!\s*\[)[^\n]*)|(?P<block>/\*)
+    |[bc]?r(?P<hashes>\#*)".*?"(?P=hashes)|"(?:[^"\\]|\\.)*+"
+    |'(?:[^\\'\n]|\\.[^'\n]*)'|'(?:r\#)?(?:\w|[^\x00-\x7f\s])++(?!')
+    |(?P<open>[bc]?r\#*"|["'])|(?:r\#)?(?:\w|[^\x00-\x7f\s])+''', re.DOTALL | re.VERBOSE)
+
+
+def rust_comments(text: str) -> int:
+    index = count = 0
+    while match := RUST_TOKEN.search(text, index):
+        start, index = match.span()
+        if match['open']:
+            raise MeasurementError('unterminated Rust string or character literal')
+        if match['block']:
+            index = block_comment_end(text, start)
+        if match['line'] or match['block']:
+            count += non_whitespace_bytes(text[start:index])
+    return count
+
+
 def measure_files(root: Path = ROOT, sources: dict[str, str] | None = None
                   ) -> dict[str, tuple[int, int]]:
     """Return path -> (comment bytes, non-whitespace bytes), without policy.
@@ -540,10 +540,10 @@ def measure_files(root: Path = ROOT, sources: dict[str, str] | None = None
     """
     root = root.resolve()
     sources = tracked_sources(root) if sources is None else sources
-    js_paths = [rel for rel, language in sources.items() if language == 'javascript']
-    js_counts = javascript_comments(root, js_paths)
-    ts_paths = [rel for rel, language in sources.items() if language == 'typescript']
-    ts_counts = typescript_comments(root, ts_paths)
+    node_counts = {}
+    for parsed in ('javascript', 'typescript'):
+        paths = [rel for rel, language in sources.items() if language == parsed]
+        node_counts |= node_comments(root, paths, parsed)
     measured = {}
     for rel, language in sources.items():
         try:
@@ -552,12 +552,12 @@ def measure_files(root: Path = ROOT, sources: dict[str, str] | None = None
                 comments = python_comments(text)
             elif language in ('yaml', 'shell'):
                 comments = quoted_comments(text, shell=language == 'shell')
-            elif language == 'javascript':
-                comments = js_counts[rel]
-            elif language == 'typescript':
-                comments = ts_counts[rel]
+            elif rel in node_counts:
+                comments = node_counts[rel]
             elif language == 'sql':
                 comments = sql_comments(text)
+            elif language == 'rust':
+                comments = rust_comments(text)
             else:
                 raise MeasurementError(f'unsupported language: {language}')
             measured[rel] = comments, non_whitespace_bytes(text)
