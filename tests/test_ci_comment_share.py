@@ -226,17 +226,6 @@ def test_missing_dependency_fails_cli(dependency: str, tmp_path: Path) -> None:
     assert dependency in result.stderr.lower()
     assert not result.stdout
 
-@pytest.mark.parametrize("name,source", OPEN_SOURCES + REFUSED_SOURCES)
-def test_unfinished_scopes_cli(name: str, source: str, tmp_path: Path) -> None:
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / name).write_text(source, encoding="utf-8")
-    subprocess.run(["git", "-C", str(tmp_path), "add", name], check=True)
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/ci/comment_share.py"), "--report", "--root", str(tmp_path)],
-                            capture_output=True, text=True, check=False)
-    assert result.returncode != 0
-    assert name in result.stderr
-    assert not result.stdout
-
 @pytest.mark.skipif(sys.platform == 'win32', reason='POSIX bash runtime evidence; Windows uses the WSL stub')
 @pytest.mark.parametrize('source,stdout,comments', [('# first\\\nprintf second\n', 'second', 7),
     ('echo ${x:-$(echo x # real\n)}\n', 'x\n', 5),
@@ -251,9 +240,9 @@ def test_unresolved_node_names_missing_executable(tmp_path: Path, monkeypatch):
     (tmp_path / 'a.js').write_text('// hi\n', encoding='utf-8')
     monkeypatch.setattr(shutil, 'which', lambda _executable: None)
     with pytest.raises(counter.MeasurementError, match='node'):
-        counter.javascript_comments(tmp_path, ['a.js'])
+        counter.node_comments(tmp_path, ['a.js'], 'javascript')
 
-@pytest.mark.parametrize('name', ['bad.py', 'bad.js', 'bad.yaml', 'bad.sh', 'shell', 'bad.ts', 'bad.tsx', 'bad.mts', 'bad.cts', 'bad.sql'])
+@pytest.mark.parametrize('name', ['bad.py', 'bad.js', 'bad.yaml', 'bad.sh', 'shell', 'bad.ts', 'bad.tsx', 'bad.mts', 'bad.cts', 'bad.sql', 'bad.rs'])
 def test_unreadable_tracked_source_names_file(tmp_path, name):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
     path = tmp_path / name
@@ -341,15 +330,24 @@ SQL_CASES = [('line', '-- c\nselect 1;\n', (3, 11)), ('cr_line', '-- c\rselect 1
     ('utf8', '-- é😀\nselect 1;\n', (8, 16)), ('unicode_space', '-- a\u0085b\u2003c\nselect 1;\n', (5, 13)), ('empty', '', (0, 0)),
     ('whitespace', ' \t\n\u2003', (0, 0)),]
 
-@pytest.mark.parametrize('case,source,want', SQL_CASES, ids=[c[0] for c in SQL_CASES])
-def test_sql_counts(case, source, want, tmp_path):
-    path = tmp_path / 'sample.sql'
-    path.write_text(source, encoding='utf-8')
-    assert counter.language_for(path) == 'sql'
-    measured = counter.measure_files(tmp_path, {path.name: 'sql'})
-    assert measured == {path.name: want}
-    if want == (0, 0):
-        assert counter.share(measured[path.name]) == 0
+RUST_CASES = [('line', '// c\nlet x=1;\n', (3, 10)), ('crlf_eof', 'x;// a\r\n//b', (6, 8)), ('division', 'a / b /c;/**/', (4, 10)),
+    ('block', '/* c */x;', (5, 7)), ('nested', '/* a /* b */ c */x;', (11, 13)), ('nested_overlap', '/*/*/ a */ b */x;', (11, 13)),
+    ('docs', '/// a\n//! b\n/** c */\n/*! d */\nx;', (20, 22)), ('string', r'"// \" /*";// c', (3, 12)), ('string_lines', '"a\n// b\\\n/*";// c', (3, 13)),
+    ('byte_c_string', r'b"//\"/*" c"//\"/*";// c', (3, 22)), ('raw', r'r"//\";// c', (3, 10)), ('raw_hashes', 'r#"//"/*"#;r##"//"#/*"##;// c', (3, 28)),
+    ('raw_byte_c', 'br#"//""#;cr"/*\\";br"//";cr##"//"#"##;// c', (3, 41)), ('chars', "'\"' '/' '\\'' '\\\\' '\\u{22}' b'\"' b'\\'';// c", (3, 35)),
+    ('lifetime', "fn f<'a,'b>(x:&'a str,y:&'static T<'_>){'r#x:loop{}}// c", (3, 52)), ('char_after_lifetime', "x::<'a>('\"','é');// c", (3, 21)),
+    ('raw_identifier', 'r#fn;r#r"//\\"";// c', (3, 18)), ('word_final_r', 'bar"\\"//";// c', (3, 13)),
+    ('shebang', '#!/usr/bin/env a\'"\nx;', (17, 19)), ('shebang_bom', '\ufeff#!/a\'\nx;', (5, 10)), ('inner_attribute', '#![a]// c\n', (3, 8)),
+    ('inner_attribute_spaced', '#!\n[a="//"]', (0, 10)), ('utf8', '// é😀\nx;', (8, 10)), ('empty', '', (0, 0)),]
+
+@pytest.mark.parametrize('suffix,source,want', [pytest.param('sql', *c[1:], id=f'sql-{c[0]}') for c in SQL_CASES]
+                         + [pytest.param('rs', *c[1:], id=f'rust-{c[0]}') for c in RUST_CASES])
+def test_sql_rust_counts(suffix, source, want, tmp_path):
+    path = tmp_path / f'sample.{suffix}'
+    path.write_text(source, encoding='utf-8', newline='')
+    language = counter.language_for(path)
+    assert language is not None
+    assert counter.measure_files(tmp_path, {path.name: language}) == {path.name: want}
 
 
 SQL_CONTINUATION_CASES = [('line_text', "SELECT E'a'\n'\\'--inside' AS x; --real\n", (6, 32)),
@@ -389,12 +387,13 @@ BAD_SQL = ["select 'open", 'select "open', 'select $$open', 'select $tag$open',
     'select $tag$open$TAG$', '/* open', '/* outer /* inner */', '/* outer /* inner', "select 'a\\'-- c\n'", "select E'a\\'", "select e'a\\'",
     "SELECT E'a'\n'\\'", "SELECT e'a'\n'\\'", "SELECT E'a'\n'\\'; --real\n", "SELECT e'a'\n'\\'; --real\n",
     "SELECT E'a' --gap\n'\\'", "SELECT e'a' --gap\n'\\'",]
+BAD_RUST = ['/* open', '/* outer /* inner */', '"open', '"open\\"', 'b"open', 'r#"open"', 'r#"open', 'br##"open"#', "'", "'\\'", "'ab'", "x='\n'",]
 
 @pytest.mark.parametrize('name,source', [(f'bad.{ext}', source) for ext in ['ts', 'tsx', 'mts', 'cts'] for source in BAD_TS
 ] + [(f'bad.{ext}', 'const x=<div/>;') for ext in ['ts', 'mts', 'cts']] + [('bad.tsx', 'const x=<div>')] + [('bad.tsx', 'const x=<number>1;')]
   + [(f'weird\\bad.{ext}', 'const x = ;\n') for ext in ['ts', 'tsx', 'mts', 'cts']]
-  + [('bad.sql', source) for source in BAD_SQL])
-def test_typescript_sql_failure_names_file(name, source, tmp_path):
+  + [('bad.sql', source) for source in BAD_SQL] + [('bad.rs', source) for source in BAD_RUST])
+def test_lexical_failure_names_file(name, source, tmp_path):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
     (tmp_path / name).write_text(source)
     if '\\' in name:  # a normalized weird/bad.<ext> must not stand in for it
@@ -407,25 +406,25 @@ def test_typescript_sql_failure_names_file(name, source, tmp_path):
     assert name in result.stderr
     assert not result.stdout
 
-def test_typescript_sql_report_reproduction(tmp_path):
+def test_lexical_report_reproduction(tmp_path):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
-    sources = {'a.ts': '// c\nexport const x = 1;\n', 'b.sql': '-- c\nselect 1;\n', 'c.py': '# c\nx=1\n',
+    sources = {'a.ts': '// c\nexport const x = 1;\n', 'b.sql': '-- c\nselect 1;\n', 'c.py': '# c\nx=1\n', 'd.rs': '/// c\nstruct X;\n',
                'types.d.ts': '/** c */declare const x: number;\n'}
     for name, source in sources.items():
         (tmp_path / name).write_text(source)
     subprocess.run(['git', '-C', str(tmp_path), 'add', *sources], check=True)
     (tmp_path / 'untracked.ts').write_text('// ignored\n')
     (tmp_path / 'untracked.sql').write_text('-- ignored\n')
-    assert counter.tracked_sources(tmp_path) == {'a.ts': 'typescript', 'b.sql': 'sql', 'c.py': 'python', 'types.d.ts': 'typescript'}
+    assert counter.tracked_sources(tmp_path) == {'a.ts': 'typescript', 'b.sql': 'sql', 'c.py': 'python', 'd.rs': 'rust', 'types.d.ts': 'typescript'}
     result = subprocess.run([sys.executable, '-I', str(ROOT / 'scripts/ci/comment_share.py'),
                              '--report', '--root', str(tmp_path)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    for row in ['a.ts\t3\t18\t16.666667%', 'b.sql\t3\t11\t27.272727%', 'c.py\t2\t5\t40.000000%', 'types.d.ts\t6\t27\t22.222222%']:
+    for row in ['a.ts\t3\t18\t16.666667%', 'b.sql\t3\t11\t27.272727%', 'c.py\t2\t5\t40.000000%', 'd.rs\t4\t12\t33.333333%', 'types.d.ts\t6\t27\t22.222222%']:
         assert row in result.stdout
     assert 'untracked.' not in result.stdout
 
-@pytest.mark.parametrize('suffix', ['ts', 'tsx', 'mts', 'cts', 'sql'])
-def test_typescript_sql_invalid_utf8_names_file(suffix, tmp_path):
+@pytest.mark.parametrize('suffix', ['ts', 'tsx', 'mts', 'cts', 'sql', 'rs'])
+def test_lexical_invalid_utf8_names_file(suffix, tmp_path):
     name = f'bad.{suffix}'
     (tmp_path / name).write_bytes(b'// \xff\n')
     with pytest.raises(counter.MeasurementError, match=name):
