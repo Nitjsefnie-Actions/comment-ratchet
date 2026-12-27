@@ -304,4 +304,4 @@ when the reduction lowers one.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the regression suite and the
 records-update procedure, and [SECURITY.md](SECURITY.md) for private
-vulnerability reporting. Licensed under the [MIT License](LICENSE).
+vulnerability reporting. Licensed under [MITNC-1.1](LICENSE) (MIT + No Capture). It gives the MIT permissions to everyone except the AI labs its section 2 excludes, and is source-available, not OSI open source. Versions published under MIT stay under [MIT](LICENSES/MIT.txt).
