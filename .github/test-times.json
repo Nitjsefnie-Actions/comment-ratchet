@@ -5,7 +5,8 @@
       "tests/test_action.py": [
         27.34,
         20.25,
-        48.83
+        48.83,
+        38.77
       ],
       "tests/test_ci.py": [
         9.58,
