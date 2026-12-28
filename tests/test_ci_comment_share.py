@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -236,6 +237,14 @@ def test_shell_comments_match_execution(source, stdout, comments):
     assert not result.stderr
     assert counter.quoted_comments(source, shell=True) == comments
 
+def test_long_shell_file_takes_linear_time_and_window_edges_keep_counts(monkeypatch):
+    start = time.process_time()
+    assert counter.quoted_comments('a "b" \\\n  c # d\n' * 20000, shell=True) == 40000
+    assert time.process_time() - start < 20
+    monkeypatch.setattr(counter, 'SHELL_WINDOW', 1)
+    for case, suffix, source, want in CASES:
+        assert suffix != 'sh' or counter.quoted_comments(source, shell=True) == want[0], case
+
 def test_unresolved_node_names_missing_executable(tmp_path: Path, monkeypatch):
     (tmp_path / 'a.js').write_text('// hi\n', encoding='utf-8')
     monkeypatch.setattr(shutil, 'which', lambda _executable: None)
@@ -253,7 +262,7 @@ def test_unreadable_tracked_source_names_file(tmp_path, name):
     assert result.returncode == 1
     assert name in result.stderr
 
-@pytest.mark.parametrize('suffix', ['py', 'js', 'yaml', 'sh'])
+@pytest.mark.parametrize('suffix', ['py', 'js', 'yaml', 'sh', 'ts', 'tsx', 'mts', 'cts', 'sql', 'rs'])
 def test_invalid_utf8_names_file(tmp_path, suffix):
     name = f'bad.{suffix}'
     (tmp_path / name).write_bytes(b'# \xff\n')
@@ -328,7 +337,8 @@ SQL_CASES = [('line', '-- c\nselect 1;\n', (3, 11)), ('cr_line', '-- c\rselect 1
     ('identifier_dollar', 'select a$tag$-- c\n', (3, 15)), ('identifier_double_dollar', 'select a$$-- c\n', (3, 12)),
     ('identifier_unicode_dollar', 'select é$tag$-- c\n', (3, 16)), ('separated_dollar', 'select a $tag$--$tag$;-- c\n', (3, 23)),
     ('utf8', '-- é😀\nselect 1;\n', (8, 16)), ('unicode_space', '-- a\u0085b\u2003c\nselect 1;\n', (5, 13)), ('empty', '', (0, 0)),
-    ('whitespace', ' \t\n\u2003', (0, 0)),]
+    ('whitespace', ' \t\n\u2003', (0, 0)), ('continued_backslash', "SELECT 'a'\n'\\'; --real\n", (6, 19)),
+    ('continued_doubled_backslash', "SELECT 'a'\n'b''\\'; --real\n", (6, 22)),]
 
 RUST_CASES = [('line', '// c\nlet x=1;\n', (3, 10)), ('crlf_eof', 'x;// a\r\n//b', (6, 8)), ('division', 'a / b /c;/**/', (4, 10)),
     ('block', '/* c */x;', (5, 7)), ('nested', '/* a /* b */ c */x;', (11, 13)), ('nested_overlap', '/*/*/ a */ b */x;', (11, 13)),
@@ -375,12 +385,6 @@ def test_sql_escape_continuation_counts(prefix, case, source, want, tmp_path):
     path.write_text(source, encoding='utf-8')
     assert counter.measure_files(tmp_path, {path.name: 'sql'}) == {path.name: want}
 
-@pytest.mark.parametrize('source,want', [("SELECT 'a'\n'\\'; --real\n", (6, 19)), ("SELECT 'a'\n'b''\\'; --real\n", (6, 22)),])
-def test_sql_plain_continuation_keeps_backslash_literal(source, want, tmp_path):
-    path = tmp_path / 'plain.sql'
-    path.write_text(source, encoding='utf-8')
-    assert counter.measure_files(tmp_path, {path.name: 'sql'}) == {path.name: want}
-
 
 BAD_TS = ['const = 1;', 'let x="open', '/* open', 'let x=`open', 'let x=/[/', 'function f( {', '\ufeff#!/usr/bin/env node\n// c\nlet x=1;\n',]
 BAD_SQL = ["select 'open", 'select "open', 'select $$open', 'select $tag$open',
@@ -422,10 +426,3 @@ def test_lexical_report_reproduction(tmp_path):
     for row in ['a.ts\t3\t18\t16.666667%', 'b.sql\t3\t11\t27.272727%', 'c.py\t2\t5\t40.000000%', 'd.rs\t4\t12\t33.333333%', 'types.d.ts\t6\t27\t22.222222%']:
         assert row in result.stdout
     assert 'untracked.' not in result.stdout
-
-@pytest.mark.parametrize('suffix', ['ts', 'tsx', 'mts', 'cts', 'sql', 'rs'])
-def test_lexical_invalid_utf8_names_file(suffix, tmp_path):
-    name = f'bad.{suffix}'
-    (tmp_path / name).write_bytes(b'// \xff\n')
-    with pytest.raises(counter.MeasurementError, match=name):
-        counter.measure_files(tmp_path, {name: counter.language_for(tmp_path / name)})

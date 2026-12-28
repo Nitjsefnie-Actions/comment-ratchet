@@ -45,6 +45,10 @@ SUFFIXES = {'.py': 'python', '.js': 'javascript', '.jsx': 'javascript',
 SHELLS = {'sh', 'bash', 'dash', 'ash', 'ksh', 'mksh', 'zsh'}
 BOUNDARY = ' \t\n;&|()<>'
 HEREDOC = re.compile(r'<<(-?)[ \t]*((?:[^\s<>|;&()\\\'"`]|\\.|\'[^\']*\'|"[^"]*")+)')
+SHELL_WORD = re.compile(r'''(?:\\[^\n]|[^ \t\n\\'"`$;&|()<>])+''')
+SHELL_JOINABLE = re.compile(r'''(?:\\(?:\r?\n|[^\n])|[^\\'"\n#])*''')
+SHELL_LINE_END = re.compile(r'(?<!\\)(?<!\\\r)\n')
+SHELL_WINDOW = 1 << 16
 
 
 class MeasurementError(ValueError):
@@ -238,10 +242,10 @@ class ShellLexer:
         scope = self.scopes[-1]
         if not scope.word_start or scope.quote or scope.close in ('}', '))') or line[index] == '#':
             return None
-        match = re.match(r'''(?:\\[^\n]|[^ \t\n\\'"`$;&|()<>])+''', line[index:])
+        match = SHELL_WORD.match(line, index)
         if not match:
             return None
-        end = index + match.end()
+        end = match.end()
         complete = (end == len(line) or line[end] in BOUNDARY
                     or line[end] == '`' and scope.close == '`')
         spelling = re.sub(r'\\(.)', r'\1', match[0])
@@ -287,9 +291,7 @@ class ShellLexer:
         if char in "\"'":
             scope.quote = char
         elif char == '#' and scope.word_start:
-            match = re.match(r'[^\n]*', line[index:])
-            assert match is not None
-            return index + match.end(), 1
+            return (line.find('\n', index) + 1 or len(line) + 1) - 1, 1
         elif line[index:index + 2] == '<<':
             moved, heredoc = heredoc_at(line, index)
             if heredoc:
@@ -302,18 +304,12 @@ class ShellLexer:
         scope.word_start = char in BOUNDARY
         return index + 1, 0
 
-    def join_prefix(self, text: str, index: int, positions: list[int]
-                    ) -> tuple[str, list[int], int]:
-        match = re.match(r'''(?:\\(?:\r?\n|[^\n])|[^\\'"\n#])*''', text[index:])
+    def join_prefix(self, text: str, index: int) -> tuple[str, int]:
+        match = SHELL_JOINABLE.match(text, index)
         assert match is not None
-        prefix = match[0]
-        removed = {offset for gap in re.finditer(r'\\\r?\n', prefix)
-                   for offset in range(gap.start(), gap.end())}
-        kept = [offset for offset in range(len(prefix)) if offset not in removed]
-        end = index + len(prefix)
-        return (text[:index] + ''.join(prefix[offset] for offset in kept) + text[end:],
-                positions[:index] + [positions[index + offset] for offset in kept] + positions[end:],
-                index + len(kept))
+        joined = re.sub(r'\\\r?\n', '', match[0])
+        edited = text if joined == match[0] else text[:index] + joined + text[match.end():]
+        return edited, index + len(joined)
 
     def body(self, line: str) -> None:
         if any(frame.close == '))' for frame in self.scopes) and any(char in line for char in "\"'"):
@@ -325,23 +321,28 @@ class ShellLexer:
         if candidate == delimiter:
             self.bodies.pop(0)
 
-    def count(self, text: str) -> int:
-        original, positions = text, list(range(len(text) + 1))
-        index = count = 0
-        joined_until = 0
-        while index < len(text):
+    def count(self, source: str) -> int:
+        text = ''
+        index = count = joined_until = taken = 0
+        while index < len(text) or taken < len(source):
+            if len(text) - index < SHELL_WINDOW and taken < len(source):
+                # Each join copies text, so hold a window of the source; it ends where no join can cross.
+                cut = SHELL_LINE_END.search(source, taken + SHELL_WINDOW)
+                end, back = cut.end() if cut else len(source), max(index - 1, 0)
+                text = text[back:] + source[taken:end]
+                index, joined_until, taken = index - back, joined_until - back, end
             if self.bodies:
                 end = text.find('\n', index) + 1 or len(text)
                 self.body(text[index:end])
                 index = end
                 continue
             if index >= joined_until and self.scopes[-1].quote != "'":
-                text, positions, joined_until = self.join_prefix(text, index, positions)
+                text, joined_until = self.join_prefix(text, index)
                 if index == len(text):
                     break
             arithmetic = any(frame.close == '))' for frame in self.scopes)
             moved, comment = self.step(text, index)
-            raw = original[positions[index]:positions[min(moved, len(text))]]
+            raw = text[index:moved]
             if arithmetic and any(char in raw for char in "\"'"):
                 raise MeasurementError('quotes inside arithmetic refuse')
             if comment:
@@ -449,6 +450,7 @@ def block_comment_end(text: str, start: int) -> int:
     raise MeasurementError('unterminated block comment')
 
 
+SQL_LINE = re.compile(r'--[^\r\n]*')
 SQL_IDENTIFIER = re.compile(r'(?:[A-Za-z_]|[^\x00-\x7f])(?:[A-Za-z_0-9$]|[^\x00-\x7f])*')
 SQL_DOLLAR_QUOTE = re.compile(r'\$(?:(?:[A-Za-z_]|[^\x00-\x7f])(?:[A-Za-z_0-9]|[^\x00-\x7f])*)?\$')
 
@@ -483,10 +485,8 @@ def sql_comments(text: str) -> int:
             escape_string = escape_string and saw_newline and text[index] == "'"
             saw_newline = False
         start = index
-        if text.startswith('--', index):
-            match = re.match(r'[^\r\n]*', text[index:])
-            assert match is not None
-            index += match.end()
+        if match := SQL_LINE.match(text, index):
+            index = match.end()
             count += non_whitespace_bytes(text[start:index])
         elif text.startswith('/*', index):
             index = block_comment_end(text, index)
