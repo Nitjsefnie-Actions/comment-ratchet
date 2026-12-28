@@ -63,7 +63,8 @@
     "ubuntu-latest-py3.15": {
       "tests/test_action.py": [
         14.2,
-        19.5
+        19.5,
+        11.09
       ],
       "tests/test_ci.py": [
         6.54,
@@ -73,13 +74,15 @@
       "tests/test_ci_comment_baseline.py": [
         31.82,
         45.76,
-        25.35
+        25.35,
+        21.2
       ],
       "tests/test_ci_comment_share.py": [
         70.48,
         105.4,
         57.42,
-        45.63
+        45.63,
+        37.38
       ],
       "tests/test_install_block.py": [
         0.64
@@ -91,7 +94,8 @@
       ],
       "tests/test_push_records.py": [
         20.22,
-        29.49
+        29.49,
+        17.69
       ],
       "tests/test_push_retry.py": [
         2.54,
@@ -101,7 +105,8 @@
         10.98,
         16.2,
         7.83,
-        13.76
+        13.76,
+        9.02
       ]
     }
   }
