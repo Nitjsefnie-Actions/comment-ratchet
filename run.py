@@ -25,7 +25,7 @@ def flag(name: str, input_name: str, default: str) -> bool:
 
 
 def tighten_on_push(root: Path, records: str, target: int, key_set: bool,
-                    require_tight: bool) -> int:
+                    require_tight: bool, exclude: list[str]) -> int:
     """Tighten a default-branch push and hand a change to the push step."""
     if key_set:
         head = policy.git(root, 'rev-parse', 'HEAD').stdout.decode().strip()
@@ -33,7 +33,7 @@ def tighten_on_push(root: Path, records: str, target: int, key_set: bool,
             raise ValueError(f'checkout HEAD {head} is not github.sha '
                              f'{os.environ.get("GITHUB_SHA", "")!r}; nothing pushed')
     before = policy.records_at(root, 'HEAD', records) or {}
-    status = policy.run(root, records, 'tighten', target)
+    status = policy.run(root, records, 'tighten', target, exclude=exclude)
     committed = policy.git(root, 'show', f'HEAD:{records}', check=False).stdout
     if status or committed == (root / records).read_bytes():
         return status
@@ -66,6 +66,7 @@ def main() -> int:
         records = policy.records_input(env('RECORDS', '.github/comment-share.json'), root)
         require_tight = flag('REQUIRE_TIGHT', 'require-tight', 'false')
         key_set = flag('PUSH_KEY_SET', 'push-key', 'false')
+        exclude = policy.exclude_input(os.environ.get('COMMENT_RATCHET_EXCLUDE', ''))
         mode = env('MODE', 'auto')
         if mode not in ('auto', 'check', 'tighten'):
             raise ValueError(f'input mode must be auto, check or tighten, got {mode!r}')
@@ -86,8 +87,8 @@ def main() -> int:
             return 0
         os.environ['COMMENT_RATCHET_ESPREE_DIR'] = str(ACTION_ROOT / 'node_modules')
         if mode == 'tighten' and pushed:
-            return tighten_on_push(root, records, target, key_set, require_tight)
-        return policy.run(root, records, mode, target, base, require_tight)
+            return tighten_on_push(root, records, target, key_set, require_tight, exclude)
+        return policy.run(root, records, mode, target, base, require_tight, exclude)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f'comment-ratchet failed: {error}', file=sys.stderr)
         return 1

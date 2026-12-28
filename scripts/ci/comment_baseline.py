@@ -10,9 +10,11 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path, PurePosixPath
+from typing import Sequence
 
 comment_share = importlib.import_module('scripts.ci.comment_share' if __package__ else 'comment_share')
 TARGET = (15, 100)
+NTFS_DOT_GIT = re.compile(r'(^|.\\)(\.git|git~1)[. ]*([:\\]|\Z)', re.ASCII | re.IGNORECASE)
 Pair = tuple[int, int] | list[int]
 
 
@@ -73,6 +75,24 @@ def records_input(value: str, root: Path) -> str:
     except ValueError as error:
         raise ValueError(f'input records: {error}') from error
     return value
+
+
+def exclude_input(text: str) -> list[str]:
+    """Exact paths or `<folder>/` prefixes, one per non-blank line, as size-ratchet reads them."""
+    parsed = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        if entry := raw.strip():
+            # An entry no tracked path can match would read as an exclusion that is on.
+            if any(segment in ('', '.', '..') or NTFS_DOT_GIT.search(segment)
+                   for segment in entry.removesuffix('/').split('/')):
+                raise ValueError(f'input exclude line {number} ({raw!r}): '
+                                 'expected a repository-relative path or folder prefix')
+            parsed.append(entry)
+    return parsed
+
+
+def excluded(path: str, exclude: Sequence[str]) -> bool:
+    return any(path.startswith(entry) if entry.endswith('/') else path == entry for entry in exclude)
 
 
 def base_input(value: str) -> str:
@@ -211,12 +231,13 @@ def write_records(path: Path, data: dict[str, list[int]]) -> None:
 
 
 def run(root: Path, records: str, mode: str, target: int, base_ref: str = '',
-        require_tight: bool = True) -> int:
+        require_tight: bool = True, exclude: Sequence[str] = ()) -> int:
     limit = (target, 100)
+    sources = comment_share.tracked_sources(root, lambda path: excluded(path, exclude))
     if mode == 'tighten':
         path = root / records
         baseline = decode_records(path.read_bytes()) if path.exists() else {}
-        measured = comment_share.measure_files(root)
+        measured = comment_share.measure_files(root, sources)
         updated = tightened(baseline, measured, limit)
         # A recorded file above its record on both dimensions is reported,
         # never failed and never raised: the loose entry stays until a pull
@@ -236,7 +257,7 @@ def run(root: Path, records: str, mode: str, target: int, base_ref: str = '',
         return 0
     base_sha = resolve_ref(root, base_ref)
     baseline = records_at(root, base_sha, records)
-    measured = comment_share.measure_files(root)
+    measured = comment_share.measure_files(root, sources)
     if baseline is None:
         head = records_at(root, 'HEAD', records)
         if head is None:
@@ -309,7 +330,9 @@ def run(root: Path, records: str, mode: str, target: int, base_ref: str = '',
         required[path] = baseline[path]
     # The branch-point tolerance is for unchanged paths only: a changed
     # path's required entry is always reported missing.
-    report = records_diff(required, head, optional, accepted,
+    # Dropping an excluded file's entry is optional too: tighten drops it.
+    droppable = optional.keys() | {path for path in baseline if excluded(path, exclude)}
+    report = records_diff(required, head, droppable, accepted,
                           {**origin, **{path: required[path] for path in changed
                                         if path in required}})
     if report:

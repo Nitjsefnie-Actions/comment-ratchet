@@ -31,7 +31,7 @@ import sys
 import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
     from ruamel.yaml.tokens import ScalarToken
@@ -80,15 +80,15 @@ def language_for(path: Path) -> str | None:
     return 'shell' if executable in SHELLS else None
 
 
-def tracked_sources(root: Path = ROOT) -> dict[str, str]:
-    """Return git-tracked relative paths mapped to their languages."""
+def tracked_sources(root: Path = ROOT, skip: Callable[[str], bool] = lambda _rel: False) -> dict[str, str]:
+    """Return git-tracked relative paths, those skip names left unread, mapped to their languages."""
     listed = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'],
                             capture_output=True, check=True, timeout=30)
     sources = {}
     for raw in listed.stdout.split(b'\0'):
-        if not raw:
-            continue
         rel = raw.decode('utf-8')
+        if not rel or skip(rel):
+            continue
         try:
             language = language_for(root / rel)
         except (OSError, ValueError) as error:

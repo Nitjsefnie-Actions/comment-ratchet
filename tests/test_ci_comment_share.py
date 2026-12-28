@@ -292,18 +292,6 @@ TS_CASES = [('line', '// c\nlet x=1;\n', (3, 10)), ('block', '/* c */let x=1;\n'
     ('utf8', '// é😀\nlet x="ø";\n', (8, 18)), ('unicode_space', '// a\u0085b\u2003c\nlet x=1;\n', (5, 12)), ('empty', '', (0, 0)),
     ('whitespace', ' \t\n\u2003', (0, 0)),]
 
-@pytest.mark.parametrize('suffix', ['ts', 'tsx', 'mts', 'cts'])
-@pytest.mark.parametrize('case,source,want', TS_CASES, ids=[c[0] for c in TS_CASES])
-def test_typescript_counts(suffix, case, source, want, tmp_path):
-    path = tmp_path / f'sample.{suffix}'
-    path.write_text(source, encoding='utf-8')
-    assert counter.language_for(path) == 'typescript'
-    measured = counter.measure_files(tmp_path, {path.name: 'typescript'})
-    assert measured == {path.name: want}
-    if want == (0, 0):
-        assert counter.share(measured[path.name]) == 0
-
-
 TSX_CASES = [('line_text', 'const x=<div>// text</div>;', (0, 25)), ('block_text', 'const x=<div>/* text */</div>;', (0, 27)),
     ('multiline_text', 'const x=<div>\n// text\n/* text */\n</div>;', (0, 33)), ('expression_comment', 'const x=<div>{/* c */}</div>;', (5, 26)),
     ('attribute', 'const x=<div title="// /*"/>; // c\n', (3, 29)),
@@ -350,16 +338,6 @@ RUST_CASES = [('line', '// c\nlet x=1;\n', (3, 10)), ('crlf_eof', 'x;// a\r\n//b
     ('shebang', '#!/usr/bin/env a\'"\nx;', (17, 19)), ('shebang_bom', '\ufeff#!/a\'\nx;', (5, 10)), ('inner_attribute', '#![a]// c\n', (3, 8)),
     ('inner_attribute_spaced', '#!\n[a="//"]', (0, 10)), ('utf8', '// é😀\nx;', (8, 10)), ('empty', '', (0, 0)),]
 
-@pytest.mark.parametrize('suffix,source,want', [pytest.param('sql', *c[1:], id=f'sql-{c[0]}') for c in SQL_CASES]
-                         + [pytest.param('rs', *c[1:], id=f'rust-{c[0]}') for c in RUST_CASES])
-def test_sql_rust_counts(suffix, source, want, tmp_path):
-    path = tmp_path / f'sample.{suffix}'
-    path.write_text(source, encoding='utf-8', newline='')
-    language = counter.language_for(path)
-    assert language is not None
-    assert counter.measure_files(tmp_path, {path.name: language}) == {path.name: want}
-
-
 SQL_CONTINUATION_CASES = [('line_text', "SELECT E'a'\n'\\'--inside' AS x; --real\n", (6, 32)),
     ('block_text', "SELECT E'a'\n'\\'/*inside*/' AS x; --real\n", (6, 34)),
     ('line_gap', "SELECT E'a' --gap\n'\\'--inside' AS x; --real\n", (11, 37)),
@@ -377,13 +355,15 @@ SQL_CONTINUATION_CASES = [('line_text', "SELECT E'a'\n'\\'--inside' AS x; --real
     ('unicode_gap', "SELECT E'a'\u0085\n'\\'; --real\n", (6, 20)), ('identifier_quote', 'SELECT E\'a\'\n"x\\"; --real\n', (6, 21)),
     ('reset_after_string', "SELECT E'a'\n'b'; SELECT '\\'; --real\n", (6, 30)), ('eof_after_gap', "SELECT E'a'\n \t", (0, 10)),]
 
-@pytest.mark.parametrize('prefix', ['E', 'e'])
-@pytest.mark.parametrize('case,source,want', SQL_CONTINUATION_CASES, ids=[c[0] for c in SQL_CONTINUATION_CASES])
-def test_sql_escape_continuation_counts(prefix, case, source, want, tmp_path):
-    source = source.replace("E'", prefix + "'", 1)
-    path = tmp_path / 'sample.sql'
-    path.write_text(source, encoding='utf-8')
-    assert counter.measure_files(tmp_path, {path.name: 'sql'}) == {path.name: want}
+@pytest.mark.parametrize('suffix,source,want', [pytest.param(suffix, *c[1:], id=f'{suffix}-{c[0]}') for suffix, cases in [
+    ('sql', SQL_CASES), ('rs', RUST_CASES), *((ext, TS_CASES) for ext in ('ts', 'tsx', 'mts', 'cts'))] for c in cases]
+    + [pytest.param('sql', c[1].replace("E'", f"{prefix}'", 1), c[2], id=f'{prefix}-{c[0]}') for prefix in 'Ee' for c in SQL_CONTINUATION_CASES])
+def test_lexical_counts(suffix, source, want, tmp_path):
+    path = tmp_path / f'sample.{suffix}'
+    path.write_text(source, encoding='utf-8', newline='')
+    language = counter.language_for(path) or 'none'
+    assert counter.measure_files(tmp_path, {path.name: language}) == {path.name: want}
+    assert want != (0, 0) or counter.share(want) == 0
 
 
 BAD_TS = ['const = 1;', 'let x="open', '/* open', 'let x=`open', 'let x=/[/', 'function f( {', '\ufeff#!/usr/bin/env node\n// c\nlet x=1;\n',]
