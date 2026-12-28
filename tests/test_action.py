@@ -54,7 +54,8 @@ def metadata_env(repo, inputs=None):
     ('COMMENT_RATCHET_RECORDS', ''), ('COMMENT_RATCHET_RECORDS', '/tmp/policy.json'), ('COMMENT_RATCHET_RECORDS', '../policy.json'),
     ('COMMENT_RATCHET_RECORDS', 'a/../policy.json'), ('COMMENT_RATCHET_RECORDS', '.'),
     ('COMMENT_RATCHET_BASE_REF', ''), ('COMMENT_RATCHET_BASE_REF', '--upload-pack=evil'), ('COMMENT_RATCHET_BASE_REF', 'bad\nref'),
-    ('COMMENT_RATCHET_REQUIRE_TIGHT', 'yes'), ('COMMENT_RATCHET_REQUIRE_TIGHT', ''), ('COMMENT_RATCHET_REQUIRE_TIGHT', 'True'),])
+    ('COMMENT_RATCHET_REQUIRE_TIGHT', 'yes'), ('COMMENT_RATCHET_REQUIRE_TIGHT', ''), ('COMMENT_RATCHET_REQUIRE_TIGHT', 'True'),
+    *(('COMMENT_RATCHET_EXCLUDE', f'ok.py\n{entry}') for entry in ('/', '/a.py', './a/', 'a//b.py', 'a/../b.py', 'vendor/.GIT/', 'git~1/a.py')),])
 def test_invalid_input_names_the_input(repo, name, value):
     result = action(repo, **{name: value})
     assert result.returncode != 0
@@ -86,6 +87,25 @@ def test_forced_tighten_seeds_and_ignores_missing_check_revision(repo):
     result = action(repo, COMMENT_RATCHET_MODE='tighten', COMMENT_RATCHET_BASE_REF='')
     assert result.returncode == 0, result.stderr
     assert json.loads((repo / '.github/comment-share.json').read_text()) == {'x.py': [3, 6]}
+
+def test_excluded_files_are_unread_and_leave_the_records(repo):
+    records = write_records(repo, {'x.py': [3, 6], 'old/b.py': [3, 6], 'old.py': [3, 6]})
+    (repo / 'old').mkdir()
+    for name, source in [('old/b.py', b'# hi\nx = 1\n'), ('old.py', b'# hi\nx = 1\n'), ('a.sql', b'-- caf\xe9\n'), ('old/run', b'#!\xe9\n')]:
+        (repo / name).write_bytes(source)
+    base = commit(repo, 'vendored sources')
+    inputs = metadata_env(repo, {'exclude': '\n old/ \na.sql\n', 'base-ref': base})
+    assert 'a.sql' in action(repo, COMMENT_RATCHET_MODE='tighten', COMMENT_RATCHET_EXCLUDE='old/').stderr
+    for want in ({'x.py': [3, 6], 'old/b.py': [3, 6], 'old.py': [3, 6]}, {'x.py': [3, 6], 'old.py': [3, 6]}):
+        write_records(repo, want)
+        git(repo, 'commit', '--allow-empty', '-qam', 'keep, then drop, the excluded entry')
+        assert action(repo, **inputs).returncode == 0
+    write_records(repo, {'x.py': [3, 6]})
+    commit(repo, 'drop an entry that is not excluded')
+    assert '+ old.py: required [3, 6]' in action(repo, **inputs).stderr
+    git(repo, 'checkout', '-q', base)
+    assert action(repo, **{**inputs, 'COMMENT_RATCHET_MODE': 'tighten'}).returncode == 0
+    assert json.loads(records.read_bytes()) == {'x.py': [3, 6], 'old.py': [3, 6]}
 
 def test_input_text_never_executes(repo):
     result = action(repo, COMMENT_RATCHET_MODE='tighten', COMMENT_RATCHET_TARGET='$(touch owned)')

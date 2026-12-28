@@ -9,6 +9,10 @@ inputs:
     description: Repository-relative JSON records file.
     required: false
     default: '.github/comment-share.json'
+  exclude:
+    description: Multiline list of exact paths or `<folder>/` prefixes left unread and out of the records.
+    required: false
+    default: ''
   mode:
     description: auto checks pull requests and tightens default-branch pushes; check or tighten forces one.
     required: false
@@ -44,6 +48,7 @@ runs:
       env:
         COMMENT_RATCHET_TARGET: ${{ inputs.target }}
         COMMENT_RATCHET_RECORDS: ${{ inputs.records }}
+        COMMENT_RATCHET_EXCLUDE: ${{ inputs.exclude }}
         COMMENT_RATCHET_MODE: ${{ inputs.mode }}
         COMMENT_RATCHET_BASE_REF: ${{ inputs.base-ref }}
         COMMENT_RATCHET_REQUIRE_TIGHT: ${{ inputs.require-tight }}

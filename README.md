@@ -53,6 +53,7 @@ jobs:
         with:
           target: '15'
           records: '.github/comment-share.json'
+          exclude: ''
           mode: 'auto'
           base-ref: ${{ github.event.pull_request.base.sha }}
           require-tight: 'false'
@@ -145,18 +146,24 @@ repository does.
 | --- | --- | --- |
 | `target` | `'15'` | Positive integer percent allowed for an unrecorded file. Zero, negative, fractional and non-integer values fail. |
 | `records` | `'.github/comment-share.json'` | Repository-relative records file; an empty path, a directory, or a path escaping the checkout fails. |
+| `exclude` | `''` | Multiline exact paths or `<folder>/` prefixes left out of measurement and records. |
 | `mode` | `'auto'` | Event dispatch above, or exactly `check` / `tighten` to force a mode. |
 | `base-ref` | `${{ github.event.pull_request.base.sha }}` | Git revision whose records bind a check. Required for check, unused by tighten. |
 | `require-tight` | `'false'` | `'true'` fails a check whose head records differ from what tighten writes over the changed paths, and a keyless default-branch push whose records tighten changes in any run but a `workflow_call` one (a called run only notes them); `'false'` leaves both to the default branch's run. Any other value fails. |
 | `push-key` | `''` | SSH write deploy key a default-branch push commits the tightened records with; empty pushes nothing. |
 
-Invalid inputs fail the run and name the input. Inputs reach the action through
+Invalid inputs fail the run and name the input. An `exclude` entry with a
+leading `/`, an empty, `.` or `..` segment, or a segment Git refuses as an
+alias of `.git` is invalid, since no tracked path can match it. An excluded
+file is never read, so its content cannot fail the run; tighten drops its
+entry, and a pull request that leaves the file unchanged may drop or keep it.
+Inputs reach the action through
 environment variables. They are never interpolated into shell programs.
 
 ## Measurement rules
 
-Only Git-tracked files are measured; untracked files and unsupported languages
-are ignored. Counts are the **UTF-8 bytes of comments divided by all
+Only Git-tracked files are measured; untracked files, `exclude`d files and
+unsupported languages are ignored. Counts are the **UTF-8 bytes of comments divided by all
 non-whitespace UTF-8 bytes**, per file. Both counts exclude characters for
 which Python's `str.isspace()` is true, including Unicode whitespace. Comment
 delimiters count as comment bytes. An empty file has share zero.

@@ -182,7 +182,7 @@ def test_only_changed_files_are_measured_at_base(repo, monkeypatch, capsys):
     base_paths = set()
 
     def observe(root, sources=None):
-        if sources is not None:
+        if root != repo:
             base_paths.update(sources)
         return measure(root, sources)
 
