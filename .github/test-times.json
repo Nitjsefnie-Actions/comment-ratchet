@@ -24,7 +24,8 @@
         66.68,
         86.13,
         111.46,
-        48.97
+        48.97,
+        52.61
       ],
       "tests/test_install_block.py": [
         2.69,
@@ -77,7 +78,8 @@
       "tests/test_ci_comment_share.py": [
         70.48,
         105.4,
-        57.42
+        57.42,
+        45.63
       ],
       "tests/test_install_block.py": [
         0.64
