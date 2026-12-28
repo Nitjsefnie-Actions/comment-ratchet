@@ -186,6 +186,9 @@ jobs:
     uses: ./.github/workflows/secrets.yml # zizmor: ignore[self-repository]
   audit:
     uses: ./.github/workflows/audit.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+      issues: write
 
   aggregate:
     # Like claudit's aggregate: always report, including after a failed or
