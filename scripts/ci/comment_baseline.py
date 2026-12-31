@@ -167,28 +167,17 @@ def changed_paths(root: Path, sha: str) -> set[str]:
 
 def records_diff(required: dict[str, list[int]], actual: dict[str, list[int]],
                  optional: set[str] = frozenset(),
-                 accepted: dict[str, list[int]] | None = None,
-                 origin: dict[str, list[int]] | None = None) -> list[str]:
+                 accepted: dict[str, list[int]] | None = None) -> list[str]:
     lines = []
     for path in sorted(set(required) - set(actual)):
         if path in optional:
             continue
-        # An entry main added after the pull request branched is not the
-        # pull request's to carry.
-        if origin is not None and path not in origin and path not in actual:
-            continue
         lines.append(f'+ {path}: required {required[path]}')
     for path in sorted(set(actual) - set(required)):
-        # An entry main dropped after the pull request branched is not the
-        # pull request's to drop.
-        if origin is not None and origin.get(path) == actual[path]:
-            continue
         lines.append(f'- {path}: recorded {actual[path]}')
     for path in sorted(set(required) & set(actual)):
         if required[path] != actual[path]:
             if accepted and accepted.get(path) == actual[path]:
-                continue
-            if origin is not None and origin.get(path) == actual[path]:
                 continue
             lines.append(f'~ {path}: required {required[path]}, recorded {actual[path]}')
     return lines
@@ -278,9 +267,7 @@ def run(root: Path, records: str, mode: str, target: int, base_ref: str = '',
     # branch point. Records policy itself stays at base-ref.
     branch_point = git(root, 'merge-base', base_sha, 'HEAD').stdout.decode().strip()
     changed = changed_paths(root, branch_point)
-    origin = {path: list(pair)
-              for path, pair in (records_at(root, branch_point, records) or {}).items()
-              if path not in changed}
+    origin = records_at(root, branch_point, records) or {}
     head = records_at(root, 'HEAD', records)
     failed = False
     if head is None:
@@ -296,6 +283,10 @@ def run(root: Path, records: str, mode: str, target: int, base_ref: str = '',
         print(f'{records}: deleted by this pull request; keep the file, '
               'holding {} when it records nothing', file=sys.stderr)
     head = head or {}
+    # An entry the pull request left as the branch point holds it merges as
+    # the base's, whatever the base did to it since.
+    landed = {path: pair for path in baseline.keys() | head.keys()
+              if (pair := (baseline if head.get(path) == origin.get(path) else head).get(path))}
     # Unchanged paths left unrecorded above the target by a merge skew: the
     # head entry is optional, and present means the measured pair.
     optional = {path: list(counts) for path, counts in measured.items()
@@ -321,20 +312,16 @@ def run(root: Path, records: str, mode: str, target: int, base_ref: str = '',
     # default branch's run lowers or drops it after the merge.
     stale = set() if require_tight else {
         path for path in changed if path in baseline
-        and head.get(path) == baseline[path] != required.get(path)}
+        and landed.get(path) == baseline[path] != required.get(path)}
     for path in sorted(stale):
         notice = (f'{path}: recorded {baseline[path]}, tighten writes '
                   f'{required.get(path, "no entry")}; the default branch run lands it')
         print(notice, file=sys.stderr)
         print(f'::notice::{notice}', file=sys.stdout)
         required[path] = baseline[path]
-    # The branch-point tolerance is for unchanged paths only: a changed
-    # path's required entry is always reported missing.
     # Dropping an excluded file's entry is optional too: tighten drops it.
     droppable = optional.keys() | {path for path in baseline if excluded(path, exclude)}
-    report = records_diff(required, head, droppable, accepted,
-                          {**origin, **{path: required[path] for path in changed
-                                        if path in required}})
+    report = records_diff(required, landed, droppable, accepted)
     if report:
         failed = True
         print('require-tight: the records at HEAD differ from what tighten '
