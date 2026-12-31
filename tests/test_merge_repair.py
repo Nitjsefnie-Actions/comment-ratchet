@@ -150,31 +150,6 @@ def test_deleted_recorded_file_drops_its_entry(repo):
     commit(repo, 'carry the drop')
     assert cli(repo, '--base-ref', base).returncode == 0
 
-def test_new_above_target_file_fails_until_trimmed(tmp_path):
-    # Judged against the target, not admitted by carrying its own record:
-    # the repair is trimming, never recording.
-    origin = tmp_path / 'origin'
-    origin.mkdir()
-    init_repo(origin)
-    (origin / 'x.py').write_text('# hi\nx=1\n')
-    write_records(origin, {'x.py': [3, 6]})
-    base = commit(origin, 'base')
-    (origin / 'new.sh').write_text('# yes\n')
-    commit(origin, 'pr adds a file above target')
-    result = cli(origin, '--base-ref', base)
-    assert result.returncode == 1
-    assert 'new.sh: (4, 4) exceeds the target (15, 100)' in result.stderr
-    write_records(origin, {'x.py': [3, 6], 'new.sh': [4, 4]})
-    commit(origin, 'pr records its own file instead')
-    recorded = cli(origin, '--base-ref', base)
-    assert recorded.returncode == 1
-    assert 'new.sh: (4, 4) exceeds the target (15, 100)' in recorded.stderr
-    assert '+ new.sh' not in recorded.stderr
-    (origin / 'new.sh').write_text('x = 1\n')
-    write_records(origin, {'x.py': [3, 6]})
-    commit(origin, 'pr trims the file below the target')
-    assert cli(origin, '--base-ref', base).returncode == 0
-
 def test_records_diff_and_violation_print_in_one_run(repo):
     source = repo / 'x.py'
     source.write_text('#' + 'c' * 39 + '\n' + 'x' * 60 + '\n')

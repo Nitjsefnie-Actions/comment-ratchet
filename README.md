@@ -162,9 +162,9 @@ environment variables. They are never interpolated into shell programs.
 
 ## Measurement rules
 
-Only Git-tracked files are measured; untracked files, `exclude`d files and
-unsupported languages are ignored. Counts are the **UTF-8 bytes of comments divided by all
-non-whitespace UTF-8 bytes**, per file. Both counts exclude characters for
+Only Git-tracked files are measured; untracked files, `exclude`d files,
+submodules, links to folders and unsupported languages are ignored. Counts are
+the **UTF-8 bytes of comments divided by all non-whitespace UTF-8 bytes**, per file. Both counts exclude characters for
 which Python's `str.isspace()` is true, including Unicode whitespace. Comment
 delimiters count as comment bytes. An empty file has share zero.
 
