@@ -22,7 +22,7 @@ that `branches:` list. Consumers' copies are byte-identical except the step's
 `with:` block, if they change it at all. The file may also be one a
 consumer's own workflow calls as a reusable workflow: the `workflow_call`
 trigger makes that adoption an overwrite of that file too. The action
-reference is pinned to the v3.2.0 release commit.
+reference is pinned to the v3.2.1 release commit.
 
 ```yaml
 name: comment share
@@ -49,7 +49,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
-        uses: Nitjsefnie-Actions/comment-ratchet@904cd71e9a6317091b667dcb20328b4feed5840e # v3.2.0
+        uses: Nitjsefnie-Actions/comment-ratchet@90cd73213eb02025137fdcea3f3fd1b5cd398063 # v3.2.1
         with:
           target: '15'
           records: '.github/comment-share.json'
