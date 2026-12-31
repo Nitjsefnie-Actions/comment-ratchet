@@ -35,7 +35,8 @@
         5.45,
         7.45,
         3.45,
-        2.8
+        2.8,
+        2.81
       ],
       "tests/test_merge_repair.py": [
         11.92,
@@ -108,7 +109,8 @@
       ],
       "tests/test_push_retry.py": [
         2.54,
-        4.07
+        4.07,
+        4.69
       ],
       "tests/test_require_tight.py": [
         10.98,
