@@ -154,7 +154,11 @@ def test_tracked_universe_and_report(tmp_path: Path, capsys: pytest.CaptureFixtu
                "no.txt": "#!/bin/sh\n"}
     for name, source in sources.items():
         (tmp_path / name).write_text(source, encoding="utf-8")
-    subprocess.run(["git", "-C", str(tmp_path), "add", *sources], check=True)
+    (tmp_path / "linked").symlink_to("vendored")
+    subprocess.run(["git", "-C", str(tmp_path), "add", *sources, "linked"], check=True)
+    for name in ("vendored", "vendored.js"):  # submodules as a checkout leaves them: empty folders
+        (tmp_path / name).mkdir()
+        subprocess.run(["git", "-C", str(tmp_path), "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},{name}"], check=True)
     (tmp_path / "untracked.py").write_text("# hi\n", encoding="utf-8")
     assert counter.tracked_sources(tmp_path) == {"a.py": "python", "a.yaml": "yaml", "run": "shell"}
     assert counter.main(["--report", "--root", str(tmp_path)]) == 0

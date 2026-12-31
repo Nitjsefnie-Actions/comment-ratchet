@@ -87,7 +87,7 @@ def tracked_sources(root: Path = ROOT, skip: Callable[[str], bool] = lambda _rel
     sources = {}
     for raw in listed.stdout.split(b'\0'):
         rel = raw.decode('utf-8')
-        if not rel or skip(rel):
+        if not rel or skip(rel) or (root / rel).is_dir():  # a submodule or a link to a folder
             continue
         try:
             language = language_for(root / rel)
