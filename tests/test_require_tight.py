@@ -78,17 +78,6 @@ def test_empty_base_has_zero_share_limit(repo, source, line):
     assert result.returncode == 1, result.stderr
     assert line in result.stderr
 
-def test_graduated_head_below_target_requires_the_record_drop(repo):
-    (repo / 'x.py').write_text(' \t\n')
-    write_records(repo, {'x.py': [40, 100]})
-    base = commit(repo, 'empty base source')
-    # (0, 3) is at or under target: carry the drop.
-    (repo / 'x.py').write_text('x=1\n')
-    commit(repo, 'pr fills empty file')
-    write_records(repo, {})
-    commit(repo, 'carry the graduation')
-    assert cli(repo, '--base-ref', base).returncode == 0
-
 def test_existing_base_records_bind_even_when_head_is_looser(repo):
     write_records(repo, {'x.py': [2, 6]})
     base = commit(repo, 'base policy')

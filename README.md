@@ -221,7 +221,10 @@ object is absent locally, it performs a targeted
 changing HEAD. The pull request's changed set is the merge-base diff
 (`git merge-base base-ref HEAD`), so a pull request behind main is not
 judged on paths main moved after the branch point; records policy itself
-stays at `base-ref`. The head records must hold exactly the entries tighten
+stays at `base-ref`. A head record equal to the branch point's, or absent from
+both, is one the pull request left alone: it reads as the base's, which is what
+the merge lands, so a pull request behind the default branch's records commit
+need not carry it. The head records so read must hold exactly the entries tighten
 writes over the changed paths from the base records: unchanged files carry
 their recorded pair byte-for-byte; a deleted file's entry is dropped; a
 changed file at or under the target drops its entry; and a changed recorded
@@ -242,9 +245,8 @@ does not change is never failed, whatever the merged tree measures: one that
 sits above its record on both dimensions is named, with both pairs and the
 repair path, as a notice, and one left above the target with no entry by a
 merge skew is named with the exact entry a records-only pull request may
-land. For an unchanged path the head record must be the base pair, any
-lower pair (fewer comment bytes at a share not above the record), or what
-the branch point held; a raising or
+land. For an unchanged path the head record must be the base pair or any
+lower pair (fewer comment bytes at a share not above the record); a raising or
 loosening records-only edit fails naming the base pair. See the two repair
 paths after **Tighten**. The judgment reads the committed `base-ref`..`HEAD`
 diff only: an edit that exists just in an uncommitted working tree is not
