@@ -140,8 +140,8 @@ from `test-ratchet-comment.yml` once `tests` completes.
 
 ## CI conventions
 
-The aggregate in `tests.yml` calls the secrets and CodeQL workflows on
-pull requests and pushes to main. CodeQL also runs directly on other
+The aggregate in `tests.yml` calls the audit, secrets and CodeQL
+workflows on pull requests and pushes to main. CodeQL also runs directly on other
 branch pushes to analyse the branch tip before merge. Direct runs share
 a group per ref so a new push cancels work on a superseded tip. Pull
 request and main analyses belong to the aggregate and use separate
